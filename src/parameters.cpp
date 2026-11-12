@@ -153,6 +153,7 @@ void applyParameter(const ParameterSetting &setting, Parameters &parameters) {
     static constexpr std::pair<std::string_view, std::uint64_t Parameters::*> counts[]{
         {"numberOfSteps", &Parameters::numberOfSteps},
         {"outputIntervalSteps", &Parameters::outputIntervalSteps},
+        {"diagnosticSampleIntervalSteps", &Parameters::diagnosticSampleIntervalSteps},
         {"randomSeed", &Parameters::randomSeed}};
     static constexpr std::pair<std::string_view, double Parameters::*> reals[]{
         {"domainLength", &Parameters::domainLength},
@@ -385,6 +386,7 @@ void writeParameterRecord(const Parameters &parameters, const std::filesystem::p
         << "timeStep " << parameters.timeStep << '\n'
         << "numberOfSteps " << parameters.numberOfSteps << '\n'
         << "outputIntervalSteps " << parameters.outputIntervalSteps << '\n'
+        << "diagnosticSampleIntervalSteps " << parameters.diagnosticSampleIntervalSteps << '\n'
         << "integrator " << integratorName(parameters.integrator) << '\n'
         << "dispersionCoefficient " << parameters.dispersionCoefficient << '\n'
         << "nonlinearityCoefficient " << parameters.nonlinearityCoefficient << '\n'

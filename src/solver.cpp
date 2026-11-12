@@ -267,6 +267,9 @@ void Solver::validateRunBounds(const RestartState &state) const {
         (parameters_.numberOfSteps % parameters_.outputIntervalSteps != 0 ? 1 : 0);
     if (state.frame > std::numeric_limits<std::uint64_t>::max() - scheduledOutputs)
         throw std::runtime_error("requested run would overflow output frame count");
+    if (state.completedSteps >
+        std::numeric_limits<std::uint64_t>::max() - parameters_.numberOfSteps)
+        throw std::runtime_error("requested run would overflow completed step count");
 }
 
 void Solver::restoreRandomState(RestartState &state) {
@@ -300,6 +303,12 @@ RestartState Solver::prepareRun() {
         writeRunRecords(parameters_, state.time, state.frame, forcingAmplitude_, forcedModeCount_,
                         waveActionInjectionCoefficient_, quadraticEnergyInjectionCoefficient_);
     }
+    // Seed explicit-cadence averages even when the first stored frame precedes
+    // the first sampling interval. Existing checkpoint sums are never sampled twice.
+    if (parameters_.diagnosticSampleIntervalSteps != 0 && state.averages.count == 0)
+        accumulateDiagnostics(
+            evaluateDiagnostics(parameters_, nonlinearOperator_, state.wavefunction),
+            state.averages);
     if (!state.restarting) {
         beginOutputTransaction(parameters_, state.frame);
         writeState(state);
@@ -311,6 +320,7 @@ RestartState Solver::prepareRun() {
               << " timeStep = " << parameters_.timeStep
               << " numberOfSteps = " << parameters_.numberOfSteps
               << " outputIntervalSteps = " << parameters_.outputIntervalSteps
+              << " diagnosticSampleIntervalSteps = " << parameters_.diagnosticSampleIntervalSteps
               << "\nrandom seed = " << parameters_.randomSeed << '\n';
     return state;
 }
@@ -339,13 +349,13 @@ double Solver::benchmark(std::uint64_t warmupSteps, std::uint64_t measuredSteps)
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
-double Solver::writeOutputFrame(RestartState &state) {
+double Solver::writeOutputFrame(RestartState &state, const DiagnosticsSample &sample) {
     beginOutputTransaction(parameters_, state.frame);
-    const double energy = appendDiagnostics(parameters_, nonlinearOperator_, state.time,
-                                            state.frame, state.wavefunction, state.averages);
+    appendDiagnostics(parameters_, state.time, state.frame, state.wavefunction, sample,
+                      state.averages);
     writeState(state);
     finishOutputTransaction(parameters_);
-    return energy;
+    return sample.totalEnergy;
 }
 
 void Solver::run() {
@@ -355,12 +365,23 @@ void Solver::run() {
         const std::uint64_t stepNumber = stepIndex + 1;
         step(state.wavefunction);
         state.time += parameters_.timeStep;
-        if (stepNumber % parameters_.outputIntervalSteps == 0 ||
-            stepNumber == parameters_.numberOfSteps) {
-            ++state.frame;
-            const double energy = writeOutputFrame(state);
-            std::cout << "time = " << state.time << " file = " << state.frame
-                      << " Energy = " << energy << '\n';
+        ++state.completedSteps;
+        const bool outputDue = stepNumber % parameters_.outputIntervalSteps == 0 ||
+                               stepNumber == parameters_.numberOfSteps;
+        const auto sampleInterval = parameters_.diagnosticSampleIntervalSteps;
+        const bool sampleDue =
+            sampleInterval == 0 ? outputDue : state.completedSteps % sampleInterval == 0;
+        if (sampleDue || outputDue) {
+            const auto sample =
+                evaluateDiagnostics(parameters_, nonlinearOperator_, state.wavefunction);
+            if (sampleDue)
+                accumulateDiagnostics(sample, state.averages);
+            if (outputDue) {
+                ++state.frame;
+                const double energy = writeOutputFrame(state, sample);
+                std::cout << "time = " << state.time << " file = " << state.frame
+                          << " Energy = " << energy << '\n';
+            }
         }
     }
     const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;

@@ -159,6 +159,12 @@ if(BUILD_TESTING)
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/regression.py
       --executable $<TARGET_FILE:schrodinger_helmholtz>)
     set_tests_properties(regression_cpu PROPERTIES TIMEOUT 120)
+    foreach(backend IN ITEMS schrodinger_helmholtz schrodinger_helmholtz_serial)
+      add_test(NAME diagnostic_sampling_${backend} COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/diagnostic_sampling.py
+        --executable $<TARGET_FILE:${backend}>)
+      set_tests_properties(diagnostic_sampling_${backend} PROPERTIES TIMEOUT 120)
+    endforeach()
     add_test(NAME temporal_convergence COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/convergence.py
       --executable $<TARGET_FILE:schrodinger_helmholtz>)

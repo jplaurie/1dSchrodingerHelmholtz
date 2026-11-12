@@ -1,0 +1,288 @@
+{
+  "N1024": {
+    "frames": 3776,
+    "time_range": [
+      9.999999999706008,
+      37760.00689285293
+    ],
+    "analysis_window": [
+      18890.000504683216,
+      37760.00689285293
+    ],
+    "sample_spacing_median": 10.000003385357559,
+    "quadratic_injection": 4587.305451511883,
+    "mean_quadratic_loss_hypo": 73.07230222963292,
+    "mean_quadratic_loss_hyper": 7651.934457898789,
+    "linear_fit_growth_action_H2_H4_H": [
+      0.1841900860562731,
+      1789.234098613003,
+      -728.8531871709246,
+      1060.380911442077
+    ],
+    "first_last_window_H": [
+      101283172.47253127,
+      126194063.23388833
+    ],
+    "mean_H4_over_H2": 0.3071561728179281,
+    "mean_varying_H4_over_H2": 0.01500523605409003,
+    "max_wave_flux_reconstruction_error": 1.1018528311979026e-08,
+    "max_full_flux_reconstruction_error": 6.988644599914551e-05,
+    "max_full_flux_magnitude": 9721506504.155935,
+    "max_full_flux_endpoint": 3.036484122276306e-05,
+    "max_H2_reconstruction_error": 5.066394805908203e-07,
+    "max_H4_reconstruction_error": 3.650784492492676e-07,
+    "running_average_reconstruction_error": 0.0,
+    "mean_full_Hamiltonian_Ito_injection": -30806.87764040736,
+    "mean_full_Hamiltonian_damping_loss": -31689.436907574964,
+    "selected_fluxes": [
+      {
+        "k": 40.0,
+        "quadratic_flux_mean": -1094480.2788184003,
+        "full_flux_mean": 1842127.506329479,
+        "full_flux_std": 310136042.02558774,
+        "high_pass_quadratic_flux_budget": 9669.529275225132,
+        "high_pass_quadratic_storage_rate": 2017.02234059232,
+        "high_pass_quadratic_flux_snapshot_mean": 1767417.1921010704,
+        "quadratic_flux_blocks": [
+          -1479484.1059191679,
+          -586814.8975071758,
+          -935147.0970358609,
+          -1376475.0148113966
+        ],
+        "full_flux_blocks": [
+          12569854.937851094,
+          22117558.59284919,
+          -24785134.336784605,
+          -2533769.168597762
+        ]
+      },
+      {
+        "k": 64.0,
+        "quadratic_flux_mean": 308150.15123563993,
+        "full_flux_mean": 3214301.0833811155,
+        "full_flux_std": 329200897.9543977,
+        "high_pass_quadratic_flux_budget": 9665.023028972664,
+        "high_pass_quadratic_storage_rate": 2012.789589090073,
+        "high_pass_quadratic_flux_snapshot_mean": 3170047.6221551127,
+        "quadratic_flux_blocks": [
+          4519922.367677993,
+          -3927368.7600228987,
+          1792587.8644087415,
+          -1152540.8671212762
+        ],
+        "full_flux_blocks": [
+          18534984.60153531,
+          18746006.45689304,
+          -22086023.750958104,
+          -2337762.9739457793
+        ]
+      },
+      {
+        "k": 100.0,
+        "quadratic_flux_mean": 21454453.244406283,
+        "full_flux_mean": 24325962.846233252,
+        "full_flux_std": 753820257.8902655,
+        "high_pass_quadratic_flux_budget": 9765.198833458082,
+        "high_pass_quadratic_storage_rate": 2113.0325268278257,
+        "high_pass_quadratic_flux_snapshot_mean": 24316350.71532575,
+        "quadratic_flux_blocks": [
+          -366168.5490364644,
+          58054616.378054634,
+          22739813.444644447,
+          5389551.703962515
+        ],
+        "full_flux_blocks": [
+          13520709.87357507,
+          80587091.52998449,
+          -1084431.4337847678,
+          4280481.415158215
+        ]
+      },
+      {
+        "k": 128.0,
+        "quadratic_flux_mean": -2213731.2476922837,
+        "full_flux_mean": 654286.0038072568,
+        "full_flux_std": 866269954.7530383,
+        "high_pass_quadratic_flux_budget": 9527.62691129716,
+        "high_pass_quadratic_storage_rate": 1876.9384862488937,
+        "high_pass_quadratic_flux_snapshot_mean": 648166.2232271826,
+        "quadratic_flux_blocks": [
+          -25374720.508221123,
+          -42068498.2961457,
+          30423212.796317846,
+          28165081.017279845
+        ],
+        "full_flux_blocks": [
+          -11485301.138565402,
+          -19563024.421100374,
+          6576808.240802175,
+          27088661.33409263
+        ]
+      },
+      {
+        "k": 256.0,
+        "quadratic_flux_mean": -2849550.105451043,
+        "full_flux_mean": 14438.342776204188,
+        "full_flux_std": 1554021.07943599,
+        "high_pass_quadratic_flux_budget": 20.942870080862306,
+        "high_pass_quadratic_storage_rate": 0.02610439106733107,
+        "high_pass_quadratic_flux_snapshot_mean": 12347.365468427626,
+        "quadratic_flux_blocks": [
+          -13882846.298768906,
+          -22512515.706988193,
+          23803400.69559254,
+          1193760.8883603832
+        ],
+        "full_flux_blocks": [
+          -15658.519651043604,
+          2931.989133350498,
+          -34937.85829418155,
+          105417.75991669142
+        ]
+      }
+    ]
+  },
+  "N2048": {
+    "frames": 1204,
+    "time_range": [
+      37770.0069107902,
+      49800.028489329365
+    ],
+    "analysis_window": [
+      43790.01770902842,
+      49800.028489329365
+    ],
+    "sample_spacing_median": 10.000017937272787,
+    "quadratic_injection": 4587.305451511883,
+    "mean_quadratic_loss_hypo": 60.51417289590096,
+    "mean_quadratic_loss_hyper": 4.885565767047342,
+    "linear_fit_growth_action_H2_H4_H": [
+      0.7027662144711772,
+      10544.33239826434,
+      -3289.162540897268,
+      7255.169857367068
+    ],
+    "first_last_window_H": [
+      170138442.60959363,
+      199700965.69167715
+    ],
+    "mean_H4_over_H2": 0.29882187146368216,
+    "mean_varying_H4_over_H2": 0.011033325411173708,
+    "max_wave_flux_reconstruction_error": 1.2674718163907528e-08,
+    "max_full_flux_reconstruction_error": 0.00010316073894500732,
+    "max_full_flux_magnitude": 16883436025.37083,
+    "max_full_flux_endpoint": 4.315376281738281e-05,
+    "max_H2_reconstruction_error": 1.6093254089355469e-06,
+    "max_H4_reconstruction_error": 8.195638656616211e-07,
+    "running_average_reconstruction_error": 0.0,
+    "mean_full_Hamiltonian_Ito_injection": -40081.511517558974,
+    "mean_full_Hamiltonian_damping_loss": -36519.80090165488,
+    "selected_fluxes": [
+      {
+        "k": 40.0,
+        "quadratic_flux_mean": 345551.37888810923,
+        "full_flux_mean": 41033230.08228673,
+        "full_flux_std": 418338749.5434324,
+        "high_pass_quadratic_flux_budget": 9822.02588535455,
+        "high_pass_quadratic_storage_rate": 9816.789977979857,
+        "high_pass_quadratic_flux_snapshot_mean": 41015550.51164658,
+        "quadratic_flux_blocks": [
+          -578324.0902336983,
+          -518130.760243839,
+          903632.7247787337,
+          1586944.6919729325
+        ],
+        "full_flux_blocks": [
+          83112475.91322428,
+          30331095.44392472,
+          21335519.70072037,
+          29144648.529993694
+        ]
+      },
+      {
+        "k": 64.0,
+        "quadratic_flux_mean": -1783351.5749049028,
+        "full_flux_mean": 39119757.096610114,
+        "full_flux_std": 436801984.05492157,
+        "high_pass_quadratic_flux_budget": 9354.641905481907,
+        "high_pass_quadratic_storage_rate": 9349.696984208551,
+        "high_pass_quadratic_flux_snapshot_mean": 38886647.557853565,
+        "quadratic_flux_blocks": [
+          -3746419.3888056474,
+          4569697.463640951,
+          -6806988.243790271,
+          -1178962.672162278
+        ],
+        "full_flux_blocks": [
+          79775066.12057321,
+          35445489.6799026,
+          14024566.331511298,
+          26987365.97707166
+        ]
+      },
+      {
+        "k": 100.0,
+        "quadratic_flux_mean": 40208200.603849195,
+        "full_flux_mean": 80978749.25305426,
+        "full_flux_std": 832603026.318688,
+        "high_pass_quadratic_flux_budget": 9650.811649235018,
+        "high_pass_quadratic_storage_rate": 9645.916343997265,
+        "high_pass_quadratic_flux_snapshot_mean": 80878199.73660766,
+        "quadratic_flux_blocks": [
+          50657453.89972473,
+          71259563.54690377,
+          11468382.224696299,
+          27170731.969145764
+        ],
+        "full_flux_blocks": [
+          133967379.88936453,
+          101497570.91210727,
+          32340768.73940772,
+          55619227.78936847
+        ]
+      },
+      {
+        "k": 128.0,
+        "quadratic_flux_mean": 19166729.29803566,
+        "full_flux_mean": 59862893.64859922,
+        "full_flux_std": 1447182555.2450707,
+        "high_pass_quadratic_flux_budget": 8363.96474058844,
+        "high_pass_quadratic_storage_rate": 8359.077437078118,
+        "high_pass_quadratic_flux_snapshot_mean": 59836728.430794105,
+        "quadratic_flux_blocks": [
+          82656320.05938782,
+          47411863.94916193,
+          -27635299.27513891,
+          -26377532.377351467
+        ],
+        "full_flux_blocks": [
+          165954840.0452119,
+          77692198.49090506,
+          -7091599.312341357,
+          2069993.695695165
+        ]
+      },
+      {
+        "k": 256.0,
+        "quadratic_flux_mean": -29684286.570008047,
+        "full_flux_mean": 10981020.304476928,
+        "full_flux_std": 248099242.58894303,
+        "high_pass_quadratic_flux_budget": 1747.5375439569254,
+        "high_pass_quadratic_storage_rate": 1744.1248329881253,
+        "high_pass_quadratic_flux_snapshot_mean": 10985712.56275041,
+        "quadratic_flux_blocks": [
+          -75993779.02786078,
+          2170473.025328611,
+          -30830522.642514966,
+          -13986952.74923495
+        ],
+        "full_flux_blocks": [
+          7200750.523699629,
+          32476895.494935915,
+          -10344580.488627113,
+          14472911.651834745
+        ]
+      }
+    ]
+  }
+}

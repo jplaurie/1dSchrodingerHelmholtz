@@ -330,6 +330,7 @@ Unknown keys, invalid values, and extra fields stop the run.
 | `domainLength` | Periodic-domain length |
 | `timeStep`, `numberOfSteps` | Fixed step and additional steps for this invocation |
 | `outputIntervalSteps` | Stored-frame cadence; the final step is always saved |
+| `diagnosticSampleIntervalSteps` | Flux/spectrum averaging cadence in steps; `0` (default) samples only at output frames |
 | `model` | `schrodingerHelmholtz`, `longWave`, or `nonlinearSchrodinger` |
 | `integrator` | `etd2`, `etd4`, or `rk2` |
 | `dispersionCoefficient` | Coefficient `c` |
@@ -360,6 +361,29 @@ Their covariance is integrated exactly through the linear damping over one
 time step, and both random-generator states are stored in every checkpoint.
 `singleMode` is deterministic and acts at both signs of the selected physical
 wavenumber.
+
+To average fluxes and spectra more frequently than you write files, set, for example:
+
+```text
+outputIntervalSteps 1000
+diagnosticSampleIntervalSteps 100
+```
+
+A positive sampling interval includes the initial state, then samples every
+specified number of completed steps. Each sample contributes equally to the
+running averages. Samples accumulate in memory; CSV files, snapshots, and
+checkpoints are still written only at the output cadence and final step.
+The existing instantaneous columns describe the stored frame, while the
+`*_average` columns include all scheduled samples up to that frame. An output
+between scheduled samples does not add another sample, including at the end
+of a run. Sampling and output intervals need not divide one another.
+
+The sampling cadence continues across restarts, including when an invocation
+ends between samples. Omitting `diagnosticSampleIntervalSteps` or setting it
+to `0` retains the original behavior: one average sample per output frame,
+without an initial-state sample. Diagnostic evaluations require additional
+FFTs, so sampling every step can add noticeable overhead; sampling every
+100 steps is a reasonable starting point to benchmark and refine for your run.
 
 `measure` and `patient` planning spend more time during startup to search for
 faster FFT implementations. Setting `fftwWisdomFile` persists those plans;
@@ -392,18 +416,23 @@ rolled back automatically on the next invocation; fully committed frames are
 retained. A detected restart always takes precedence over
 `initialConditionFile`; use new output directories for an independent run.
 
-Checkpoint format version 2 also stores the diagnostic sums and sample count,
-so running spectrum and flux averages continue across restarts. Original
-version-1 checkpoints remain readable: their sums are reconstructed once from
-the committed instantaneous CSV history, with the precision available in those
-files. Subsequent checkpoints store the sums in full precision. Recovery uses
-bounded memory and leaves clean CSV files in place.
+Checkpoint format version 3 stores diagnostic sums, an independent sample count,
+and the completed-step counter, so both averages and sampling cadence continue
+across restarts. Versions 1 and 2 remain readable. Version-1 sums are reconstructed
+once from the committed instantaneous CSV history, with the precision available
+in those files; version 2 already stores full-precision sums. For these older
+checkpoints, the new step counter starts at the restart point.
+
+Changing the sampling interval on restart retains all previous sums and their
+sample count, so the combined average mixes the old and new sampling densities.
+Use new run directories for an average with one sampling density throughout.
+Recovery uses bounded memory and leaves clean CSV files in place.
 
 The stage-projection correction changes trajectories relative to v0.3.0 when
 excluded modes would have been generated in intermediate stages. Existing
 checkpoints continue using the corrected method; new runs are needed for
 comparisons with the previous implementation. Older executables cannot read
-the new version-2 checkpoints.
+the new version-3 checkpoints.
 
 HDF5 files can also be used as `initialConditionFile` values. When HDF5 support
 is enabled, convert a snapshot back to the established text layout with:

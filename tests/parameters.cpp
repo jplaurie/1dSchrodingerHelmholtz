@@ -55,6 +55,7 @@ void testParsing() {
                              "domainLength 12.5\n"
                              "numberOfSteps 20\n"
                              "outputIntervalSteps 4\n"
+                             "diagnosticSampleIntervalSteps 2\n"
                              "model longWave\n"
                              "integrator rk2\n"
                              "forcingEnabled false\n"
@@ -70,6 +71,8 @@ void testParsing() {
             "grid settings were not parsed");
     require(parameters.numberOfSteps == 20 && parameters.outputIntervalSteps == 4,
             "run length was not parsed");
+    require(parameters.diagnosticSampleIntervalSteps == 2,
+            "diagnostic sampling interval was not parsed");
     require(parameters.model == Model::longWave, "model was not converted to its enum");
     require(parameters.integrator == Integrator::integratingFactorRk2,
             "integrator was not converted to its enum");
@@ -102,6 +105,16 @@ void testParsing() {
     writeText(compression, "hdf5CompressionLevel 10\n");
     requireThrows([&] { (void)readParameters(compression); },
                   "invalid HDF5 compression level was accepted");
+
+    const auto sampling = temporary.path() / "sampling.params";
+    writeText(sampling, "# Omission preserves output-frame sampling.\n");
+    require(readParameters(sampling).diagnosticSampleIntervalSteps == 0,
+            "default diagnostic sampling changed");
+    for (const auto *value : {"-1", "1.5", "18446744073709551616"}) {
+        writeText(sampling, std::string("diagnosticSampleIntervalSteps ") + value + "\n");
+        requireThrows([&] { (void)readParameters(sampling); },
+                      "invalid diagnostic sampling interval was accepted");
+    }
 }
 
 void testValidation() {

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <stdexcept>
 
 namespace {
@@ -23,20 +24,29 @@ std::ofstream scientificOutput(const std::filesystem::path &path,
 
 } // namespace
 
-double appendDiagnostics(const Parameters &parameters, NonlinearOperator &nonlinearOperator,
-                         double time, std::uint64_t frame, const SpectralField &wavefunction,
-                         DiagnosticsAverages &averages) {
+DiagnosticsSample evaluateDiagnostics(const Parameters &parameters,
+                                      NonlinearOperator &nonlinearOperator,
+                                      const SpectralField &wavefunction) {
     const std::size_t bins = parameters.gridPoints / 2;
-    std::vector<double> spectrum(bins), quadraticSpectrum(bins);
-    std::vector<double> waveTransfer(bins), energyTransfer(bins);
+    DiagnosticsSample sample;
+    auto &spectrum = sample.spectrum;
+    auto &quadraticSpectrum = sample.quadraticSpectrum;
+    auto &waveTransfer = sample.waveTransfer;
+    auto &energyTransfer = sample.energyTransfer;
+    for (auto *values : {&spectrum, &quadraticSpectrum, &waveTransfer, &energyTransfer})
+        values->resize(bins);
     SpectralField density, nonlinearRhs, wavefunctionDot, densityDot;
     nonlinearOperator.densitySpectrum(wavefunction, density);
     nonlinearOperator.evaluate(wavefunction, nonlinearRhs);
     wavefunctionDot.resize(parameters.gridPoints);
 
-    double waveAction = 0.0, linearEnergy = 0.0, chemicalEnergy = 0.0;
-    double waveHypo = 0.0, waveHyper = 0.0;
-    double energyHypo = 0.0, energyHyper = 0.0;
+    auto &waveAction = sample.waveAction;
+    auto &linearEnergy = sample.linearEnergy;
+    auto &chemicalEnergy = sample.chemicalEnergy;
+    auto &waveHypo = sample.waveHypo;
+    auto &waveHyper = sample.waveHyper;
+    auto &energyHypo = sample.energyHypo;
+    auto &energyHyper = sample.energyHyper;
     for (std::size_t i = 0; i < parameters.gridPoints; ++i) {
         const long mode = signedWave(i, parameters.gridPoints);
         if (std::abs(mode) >= static_cast<long>(bins))
@@ -67,7 +77,7 @@ double appendDiagnostics(const Parameters &parameters, NonlinearOperator &nonlin
     }
     nonlinearOperator.densityTimeDerivativeSpectrum(wavefunction, wavefunctionDot, densityDot);
 
-    double nonlinearEnergy = 0.0;
+    auto &nonlinearEnergy = sample.nonlinearEnergy;
     for (std::size_t i = 0; i < density.size(); ++i) {
         const double k = waveNumber(parameters, i);
         nonlinearEnergy += 0.5 * parameters.nonlinearityCoefficient * parameters.domainLength *
@@ -98,41 +108,62 @@ double appendDiagnostics(const Parameters &parameters, NonlinearOperator &nonlin
         energyTransfer[i] += energyTransfer[i - 1];
     }
 
-    if (averages.spectrum.empty()) {
+    sample.totalEnergy = linearEnergy + chemicalEnergy + nonlinearEnergy;
+    if (!std::isfinite(sample.totalEnergy) || !std::isfinite(waveAction) ||
+        !std::isfinite(linearEnergy) || !std::isfinite(chemicalEnergy) ||
+        !std::isfinite(nonlinearEnergy) || !std::isfinite(waveHypo) || !std::isfinite(waveHyper) ||
+        !std::isfinite(energyHypo) || !std::isfinite(energyHyper) || !finiteValues(spectrum) ||
+        !finiteValues(quadraticSpectrum) || !finiteValues(waveTransfer) ||
+        !finiteValues(energyTransfer))
+        throw std::runtime_error("diagnostics contain a non-finite value");
+    return sample;
+}
+
+void accumulateDiagnostics(const DiagnosticsSample &sample, DiagnosticsAverages &averages) {
+    const auto bins = sample.spectrum.size();
+    if (averages.count == std::numeric_limits<std::uint64_t>::max())
+        throw std::runtime_error("diagnostic sample count would overflow");
+    if (averages.count == 0) {
         averages.spectrum.assign(bins, 0.0);
         averages.waveFlux.assign(bins, 0.0);
         averages.energyFlux.assign(bins, 0.0);
     }
+    if (averages.spectrum.size() != bins || averages.waveFlux.size() != bins ||
+        averages.energyFlux.size() != bins || sample.waveTransfer.size() != bins ||
+        sample.energyTransfer.size() != bins)
+        throw std::runtime_error("invalid diagnostic average size");
     ++averages.count;
     for (std::size_t i = 0; i < bins; ++i) {
-        averages.spectrum[i] += spectrum[i];
-        averages.waveFlux[i] += waveTransfer[i];
-        averages.energyFlux[i] += energyTransfer[i];
+        averages.spectrum[i] += sample.spectrum[i];
+        averages.waveFlux[i] += sample.waveTransfer[i];
+        averages.energyFlux[i] += sample.energyTransfer[i];
     }
 
-    const double totalEnergy = linearEnergy + chemicalEnergy + nonlinearEnergy;
-    if (!std::isfinite(totalEnergy) || !std::isfinite(waveAction) || !std::isfinite(linearEnergy) ||
-        !std::isfinite(chemicalEnergy) || !std::isfinite(nonlinearEnergy) ||
-        !std::isfinite(waveHypo) || !std::isfinite(waveHyper) || !std::isfinite(energyHypo) ||
-        !std::isfinite(energyHyper) || !finiteValues(spectrum) ||
-        !finiteValues(quadraticSpectrum) || !finiteValues(waveTransfer) ||
-        !finiteValues(energyTransfer) || !finiteValues(averages.spectrum) ||
-        !finiteValues(averages.waveFlux) || !finiteValues(averages.energyFlux))
-        throw std::runtime_error("diagnostics contain a non-finite value");
+    if (!finiteValues(averages.spectrum) || !finiteValues(averages.waveFlux) ||
+        !finiteValues(averages.energyFlux))
+        throw std::runtime_error("diagnostic averages contain a non-finite value");
+}
+
+void appendDiagnostics(const Parameters &parameters, double time, std::uint64_t frame,
+                       const SpectralField &wavefunction, const DiagnosticsSample &sample,
+                       const DiagnosticsAverages &averages) {
+    const auto bins = parameters.gridPoints / 2;
+    if (averages.count == 0)
+        throw std::runtime_error("cannot write diagnostics without average samples");
     {
         auto out = scientificOutput(parameters.outputDirectory / "diagnostics.csv", std::ios::app);
-        out << std::setprecision(17) << time << ',' << frame << ',' << waveAction << ','
-            << linearEnergy << ',' << chemicalEnergy << ',' << nonlinearEnergy << ',' << totalEnergy
-            << ',' << waveHypo << ',' << waveHyper << ',' << energyHypo << ',' << energyHyper
-            << '\n';
+        out << std::setprecision(17) << time << ',' << frame << ',' << sample.waveAction << ','
+            << sample.linearEnergy << ',' << sample.chemicalEnergy << ',' << sample.nonlinearEnergy
+            << ',' << sample.totalEnergy << ',' << sample.waveHypo << ',' << sample.waveHyper << ','
+            << sample.energyHypo << ',' << sample.energyHyper << '\n';
         closeChecked(out, "failed while writing diagnostics.csv");
     }
     {
         auto out = scientificOutput(parameters.outputDirectory / "spectra.csv", std::ios::app);
         const double dk = 2.0 * sh1dPi / parameters.domainLength;
         for (std::size_t i = 0; i < bins; ++i)
-            out << time << ',' << frame << ',' << dk * static_cast<double>(i) << ',' << spectrum[i]
-                << ',' << quadraticSpectrum[i] << ','
+            out << time << ',' << frame << ',' << dk * static_cast<double>(i) << ','
+                << sample.spectrum[i] << ',' << sample.quadraticSpectrum[i] << ','
                 << averages.spectrum[i] / static_cast<double>(averages.count) << '\n';
         closeChecked(out, "failed while writing spectra.csv");
     }
@@ -141,7 +172,7 @@ double appendDiagnostics(const Parameters &parameters, NonlinearOperator &nonlin
         const double dk = 2.0 * sh1dPi / parameters.domainLength;
         for (std::size_t i = 0; i < bins; ++i)
             out << time << ',' << frame << ',' << dk * static_cast<double>(i) << ','
-                << waveTransfer[i] << ',' << energyTransfer[i] << ','
+                << sample.waveTransfer[i] << ',' << sample.energyTransfer[i] << ','
                 << averages.waveFlux[i] / static_cast<double>(averages.count) << ','
                 << averages.energyFlux[i] / static_cast<double>(averages.count) << '\n';
         closeChecked(out, "failed while writing fluxes.csv");
@@ -154,5 +185,4 @@ double appendDiagnostics(const Parameters &parameters, NonlinearOperator &nonlin
                 << wavefunction[i].imag() << '\n';
         closeChecked(out, "failed while writing modes.csv");
     }
-    return totalEnergy;
 }

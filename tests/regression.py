@@ -157,24 +157,28 @@ def main() -> None:
             if (split_output / name).read_bytes() != (full_output / name).read_bytes():
                 raise AssertionError(f"split restart changed running statistics in {name}")
 
-        # Remove the new statistics extension to emulate an original v1 checkpoint.
-        legacy_parameters = root / "legacy.params"
-        legacy_data, legacy_output = root / "legacy-data", root / "legacy-output"
-        write_parameters(legacy_parameters, initial, legacy_data, legacy_output, 20)
-        run(args.executable, legacy_parameters)
-        checkpoint = legacy_data / "checkpoint_00000002.bin"
-        payload = bytearray(checkpoint.read_bytes())
-        offset = 56
-        for _ in range(2):
-            size = struct.unpack_from("=Q", payload, offset)[0]
-            offset += 8 + size
-        offset += 32 * 16
-        struct.pack_into("=Q", payload, 8, 1)
-        checkpoint.write_bytes(payload[:offset])
-        run(args.executable, legacy_parameters)
-        for name in ("spectra.csv", "fluxes.csv"):
-            if (legacy_output / name).read_bytes() != (full_output / name).read_bytes():
-                raise AssertionError(f"v1 checkpoint failed to recover averages in {name}")
+        # Strip extensions to emulate both supported legacy checkpoint formats.
+        for version in (1, 2):
+            legacy_parameters = root / f"legacy-v{version}.params"
+            legacy_data = root / f"legacy-v{version}-data"
+            legacy_output = root / f"legacy-v{version}-output"
+            write_parameters(legacy_parameters, initial, legacy_data, legacy_output, 20)
+            run(args.executable, legacy_parameters)
+            checkpoint = legacy_data / "checkpoint_00000002.bin"
+            payload = bytearray(checkpoint.read_bytes())
+            offset = 56
+            for _ in range(2):
+                size = struct.unpack_from("=Q", payload, offset)[0]
+                offset += 8 + size
+            offset += 32 * 16
+            if version == 2:
+                offset += 8 + 3 * 16 * 8  # Sample count and three diagnostic sums.
+            struct.pack_into("=Q", payload, 8, version)
+            checkpoint.write_bytes(payload[:offset])
+            run(args.executable, legacy_parameters)
+            for name in ("spectra.csv", "fluxes.csv"):
+                if (legacy_output / name).read_bytes() != (full_output / name).read_bytes():
+                    raise AssertionError(f"v{version} checkpoint failed to recover averages in {name}")
 
         with (split_output / "diagnostics.csv").open(encoding="utf-8") as handle:
             rows = list(csv.DictReader(handle))

@@ -79,8 +79,8 @@ std::string readString(std::istream &in) {
 }
 
 void validateAverages(const Parameters &parameters, const RestartState &state) {
-    if (state.averages.count != state.frame)
-        throw std::runtime_error("checkpoint diagnostic sample count does not match its frame");
+    if (state.frame != 0 && state.averages.count == 0)
+        throw std::runtime_error("checkpoint has output frames without diagnostic samples");
     const auto expected = state.averages.count == 0 ? 0 : parameters.gridPoints / 2;
     for (const auto *values :
          {&state.averages.spectrum, &state.averages.waveFlux, &state.averages.energyFlux})
@@ -219,7 +219,7 @@ RestartState readCheckpoint(const Parameters &parameters, const std::filesystem:
     readBinary(in, state.time);
     readBinary(in, state.frame);
     readBinary(in, state.randomSeed);
-    if ((version != 1 && version != 2) || count != parameters.gridPoints ||
+    if ((version != 1 && version != 2 && version != 3) || count != parameters.gridPoints ||
         !std::isfinite(domainLength) ||
         std::abs(domainLength - parameters.domainLength) >
             1.e-12 * std::max(1.0, std::abs(parameters.domainLength)))
@@ -233,9 +233,9 @@ RestartState readCheckpoint(const Parameters &parameters, const std::filesystem:
         readBinary(in, imaginary);
         coefficient = Complex(real, imaginary);
     }
-    if (version == 2) {
+    if (version >= 2) {
         readBinary(in, state.averages.count);
-        if (state.averages.count != state.frame)
+        if (version == 2 && state.averages.count != state.frame)
             throw std::runtime_error("checkpoint diagnostic sample count does not match its frame");
         if (state.averages.count != 0)
             for (auto *values :
@@ -246,9 +246,13 @@ RestartState readCheckpoint(const Parameters &parameters, const std::filesystem:
             }
         validateAverages(parameters, state);
     }
+    if (version >= 3)
+        readBinary(in, state.completedSteps);
     if (!std::isfinite(state.time) || state.time < 0.0 || !finiteField(state.wavefunction) ||
         in.peek() != std::ifstream::traits_type::eof())
         throw std::runtime_error("invalid checkpoint payload: " + path.string());
+    if (version == 1 && state.frame != 0)
+        restoreLegacyAverages(parameters, state);
     state.restarting = true;
     return state;
 }
@@ -263,7 +267,7 @@ void writeCheckpoint(const Parameters &parameters, const RestartState &state,
         if (!out)
             throw std::runtime_error("cannot write checkpoint: " + path.string());
         out.write(checkpointMagic.data(), static_cast<std::streamsize>(checkpointMagic.size()));
-        const std::uint64_t version = 2;
+        const std::uint64_t version = 3;
         writeBinary(out, version);
         writeBinary(out, static_cast<std::uint64_t>(parameters.gridPoints));
         writeBinary(out, parameters.domainLength);
@@ -281,6 +285,7 @@ void writeCheckpoint(const Parameters &parameters, const RestartState &state,
              {&state.averages.spectrum, &state.averages.waveFlux, &state.averages.energyFlux})
             for (double value : *values)
                 writeBinary(out, value);
+        writeBinary(out, state.completedSteps);
         out.close();
         if (!out)
             throw std::runtime_error("failed while writing checkpoint: " + path.string());
@@ -380,8 +385,6 @@ RestartState readRestartOrInitial(const Parameters &parameters, ComplexTransform
     RestartState state = readCheckpoint(parameters, parameters.dataDirectory / checkpointName);
     if (state.frame != frame || std::abs(state.time - time) > 1.e-12)
         throw std::runtime_error("restart state and checkpoint disagree");
-    if (state.frame != 0 && state.averages.count == 0)
-        restoreLegacyAverages(parameters, state);
     enforceStateConstraints(parameters, state.wavefunction);
     return state;
 }

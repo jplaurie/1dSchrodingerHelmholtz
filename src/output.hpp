@@ -17,10 +17,20 @@ struct DiagnosticsAverages {
     std::vector<double> energyFlux;
 };
 
+struct DiagnosticsSample {
+    double waveAction = 0.0, linearEnergy = 0.0, chemicalEnergy = 0.0;
+    double nonlinearEnergy = 0.0, totalEnergy = 0.0;
+    double waveHypo = 0.0, waveHyper = 0.0;
+    double energyHypo = 0.0, energyHyper = 0.0;
+    std::vector<double> spectrum, quadraticSpectrum, waveTransfer, energyTransfer;
+};
+
 struct RestartState {
     double time = 0.0;
     std::uint64_t frame = 0;
     std::uint64_t randomSeed = 0;
+    // Counts steps since a fresh run, or since loading a version-1/2 checkpoint.
+    std::uint64_t completedSteps = 0;
     SpectralField wavefunction;
     std::string randomEngineState;
     std::string normalDistributionState;
@@ -40,6 +50,10 @@ void writeRunRecords(const Parameters &parameters, double startTime, std::uint64
 void writeWavefunctionAndRestart(const Parameters &parameters, ComplexTransform &baseTransform,
                                  const RestartState &state, const std::string &randomEngineState,
                                  const std::string &normalDistributionState);
-double appendDiagnostics(const Parameters &parameters, NonlinearOperator &nonlinearOperator,
-                         double time, std::uint64_t frame, const SpectralField &wavefunction,
-                         DiagnosticsAverages &averages);
+DiagnosticsSample evaluateDiagnostics(const Parameters &parameters,
+                                      NonlinearOperator &nonlinearOperator,
+                                      const SpectralField &wavefunction);
+void accumulateDiagnostics(const DiagnosticsSample &sample, DiagnosticsAverages &averages);
+void appendDiagnostics(const Parameters &parameters, double time, std::uint64_t frame,
+                       const SpectralField &wavefunction, const DiagnosticsSample &sample,
+                       const DiagnosticsAverages &averages);

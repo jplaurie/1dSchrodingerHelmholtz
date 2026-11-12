@@ -17,6 +17,8 @@ struct Parameters {
     double timeStep = 5.0e-5;
     std::uint64_t numberOfSteps = 1000;
     std::uint64_t outputIntervalSteps = 100;
+    // Zero retains output-frame sampling; positive values set an independent cadence.
+    std::uint64_t diagnosticSampleIntervalSteps = 0;
 
     Model model = Model::schrodingerHelmholtz;
     Integrator integrator = Integrator::etd4;

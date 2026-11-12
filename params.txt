@@ -18,6 +18,11 @@ timeStep 5e-5
 numberOfSteps 100000
 outputIntervalSteps 1000
 
+# Sample fluxes and spectra into running averages every 100 steps, without
+# writing extra frames. Zero (or omitting this key) samples only at output.
+# A positive interval also includes the initial state in the averages.
+diagnosticSampleIntervalSteps 100
+
 # ----------------------------- Equation ----------------------------------
 # Choose exactly one model:
 #   schrodingerHelmholtz  full nonlocal Helmholtz inverse
