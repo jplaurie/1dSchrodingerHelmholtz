@@ -53,19 +53,28 @@ set(SH1D_COMMON_SOURCES
     src/diagnostics.cpp
     src/output.cpp
     src/output_transaction.cpp
+    src/output_layout.cpp
+    src/integrator.cpp
     src/solver.cpp)
-add_library(sh1d_common ${SH1D_COMMON_SOURCES})
-target_include_directories(sh1d_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${FFTW_INCLUDE_DIR})
-target_link_libraries(sh1d_common PUBLIC ${FFTW_LIBRARY})
-target_compile_features(sh1d_common PUBLIC cxx_std_20)
-target_compile_definitions(sh1d_common PUBLIC
-  SH1D_VERSION="${PROJECT_VERSION}" SH1D_GIT_COMMIT="${SH1D_GIT_COMMIT}"
-  SH1D_GIT_DIRTY="${SH1D_GIT_DIRTY}")
-if(SH1D_HDF5 AND HDF5_FOUND)
-  target_include_directories(sh1d_common PUBLIC ${HDF5_INCLUDE_DIRS})
-  target_link_libraries(sh1d_common PUBLIC ${HDF5_LIBRARIES})
-  target_compile_definitions(sh1d_common PUBLIC SH1D_HAVE_HDF5=1)
-elseif(SH1D_HDF5)
+
+function(sh1d_add_common_library target)
+  add_library(${target} ${SH1D_COMMON_SOURCES})
+  target_include_directories(${target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${FFTW_INCLUDE_DIR})
+  target_link_libraries(${target} PUBLIC ${FFTW_LIBRARY})
+  target_compile_features(${target} PUBLIC cxx_std_20)
+  target_compile_definitions(${target} PUBLIC
+    SH1D_VERSION="${PROJECT_VERSION}" SH1D_GIT_COMMIT="${SH1D_GIT_COMMIT}"
+    SH1D_GIT_DIRTY="${SH1D_GIT_DIRTY}")
+  if(SH1D_HDF5 AND HDF5_FOUND)
+    target_include_directories(${target} PUBLIC ${HDF5_INCLUDE_DIRS})
+    target_link_libraries(${target} PUBLIC ${HDF5_LIBRARIES})
+    target_compile_definitions(${target} PUBLIC SH1D_HAVE_HDF5=1)
+  endif()
+  sh1d_enable_warnings(${target})
+endfunction()
+
+sh1d_add_common_library(sh1d_common)
+if(SH1D_HDF5 AND NOT HDF5_FOUND)
   message(WARNING "HDF5 not found; HDF5 field output and exporter will not be available")
 endif()
 
@@ -82,24 +91,9 @@ if(SH1D_OPENMP)
   endif()
 endif()
 
-sh1d_enable_warnings(sh1d_common)
-
 set(SH1D_SERIAL_COMMON sh1d_common)
 if(SH1D_OPENMP AND OpenMP_CXX_FOUND)
-  add_library(sh1d_common_serial ${SH1D_COMMON_SOURCES})
-  target_include_directories(sh1d_common_serial
-    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${FFTW_INCLUDE_DIR})
-  target_link_libraries(sh1d_common_serial PUBLIC ${FFTW_LIBRARY})
-  target_compile_features(sh1d_common_serial PUBLIC cxx_std_20)
-  target_compile_definitions(sh1d_common_serial PUBLIC
-    SH1D_VERSION="${PROJECT_VERSION}" SH1D_GIT_COMMIT="${SH1D_GIT_COMMIT}"
-    SH1D_GIT_DIRTY="${SH1D_GIT_DIRTY}")
-  if(SH1D_HDF5 AND HDF5_FOUND)
-    target_include_directories(sh1d_common_serial PUBLIC ${HDF5_INCLUDE_DIRS})
-    target_link_libraries(sh1d_common_serial PUBLIC ${HDF5_LIBRARIES})
-    target_compile_definitions(sh1d_common_serial PUBLIC SH1D_HAVE_HDF5=1)
-  endif()
-  sh1d_enable_warnings(sh1d_common_serial)
+  sh1d_add_common_library(sh1d_common_serial)
   set(SH1D_SERIAL_COMMON sh1d_common_serial)
 endif()
 

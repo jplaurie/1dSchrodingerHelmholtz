@@ -1,9 +1,10 @@
 """Load C++ HDF5-only output through the plotting helper."""
 import argparse
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+from solver_test_utils import run
 
 import h5py
 import numpy as np
@@ -29,7 +30,7 @@ initialConditionFile {initial}
 dataDirectory {root / 'data'}
 outputDirectory {root / 'output'}
 """)
-    subprocess.run([str(args.executable), str(params)], check=True, capture_output=True)
+    run(args.executable, params)
     x, psi = load_wavefunction(root / "data", 1)
     np.testing.assert_allclose(psi, .7 + .2j, atol=1.e-14)
     np.testing.assert_allclose(x, 2 * np.pi * np.arange(8) / 8, atol=1.e-14)

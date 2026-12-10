@@ -5,18 +5,10 @@ from __future__ import annotations
 
 import argparse
 import math
-import subprocess
 import tempfile
 from pathlib import Path
 
-
-def run(command: list[Path | str]) -> None:
-    result = subprocess.run(command, text=True, capture_output=True, check=False)
-    if result.returncode:
-        raise RuntimeError(
-            f"command failed: {' '.join(map(str, command))}\n"
-            f"{result.stdout}\n{result.stderr}"
-        )
+from solver_test_utils import run
 
 
 def rows(path: Path) -> list[list[float]]:
@@ -71,7 +63,7 @@ outputDirectory {root / 'output'}
 """,
             encoding="utf-8",
         )
-        run([args.executable, parameters])
+        run(args.executable, parameters)
         if not wisdom.is_file():
             raise AssertionError("FFTW wisdom file was not written")
         for frame in (0, 1):
@@ -81,7 +73,7 @@ outputDirectory {root / 'output'}
             exported = root / f"{stem}_exported.dat"
             if not text_field.is_file() or not hdf5_field.is_file():
                 raise AssertionError(f"missing text or HDF5 field for frame {frame}")
-            run([args.exporter, hdf5_field, exported])
+            run(args.exporter, hdf5_field, exported)
             expected, actual = rows(text_field), rows(exported)
             if len(expected) != 8 or len(actual) != 8:
                 raise AssertionError("unexpected exported field length")
@@ -95,18 +87,16 @@ outputDirectory {root / 'output'}
 
         gnuplot = root / "gnuplot.dat"
         run(
-            [
-                args.exporter,
-                root / "data/wavefunction_00000001.h5",
-                gnuplot,
-                "--format",
-                "gnuplot",
-            ]
+            args.exporter,
+            root / "data/wavefunction_00000001.h5",
+            gnuplot,
+            "--format",
+            "gnuplot",
         )
         if len(rows(gnuplot)) != 8 or any(len(row) != 5 for row in rows(gnuplot)):
             raise AssertionError("unexpected gnuplot export format")
 
-        run([args.executable, parameters])
+        run(args.executable, parameters)
         if not (root / "data/wavefunction_00000002.h5").is_file():
             raise AssertionError("HDF5 output was not preserved across restart")
 
@@ -136,12 +126,12 @@ outputDirectory {imported_root / 'output'}
 """,
             encoding="utf-8",
         )
-        run([args.executable, imported_parameters])
+        run(args.executable, imported_parameters)
         if not (imported_root / "data/wavefunction_00000000.h5").is_file():
             raise AssertionError("HDF5 initial condition run did not write HDF5 output")
         if (imported_root / "data/wavefunction_00000000.dat").exists():
             raise AssertionError("HDF5-only mode unexpectedly wrote text output")
-        run([args.executable, imported_parameters])
+        run(args.executable, imported_parameters)
         if not (imported_root / "data/wavefunction_00000002.h5").is_file():
             raise AssertionError("HDF5-only output did not restart cleanly")
 

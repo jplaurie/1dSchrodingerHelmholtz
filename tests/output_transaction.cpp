@@ -47,6 +47,56 @@ void require(bool condition, const char *message) {
         throw std::runtime_error(message);
 }
 
+void testOverwritePreservesUnrelatedFiles() {
+    TemporaryDirectory temporary;
+    Parameters p;
+    p.dataDirectory = temporary.path() / "data";
+    p.outputDirectory = temporary.path() / "output";
+    p.overwriteOutput = true;
+    prepareOutput(p, false, 0);
+    const auto segment = p.outputDirectory / "segments/segment_00000001";
+    std::filesystem::create_directories(segment);
+    const auto stale = p.dataDirectory / "checkpoint_00000007.bin.previous";
+    write(stale, "old");
+    write(segment / "invocation.txt", "old");
+    const std::initializer_list<std::filesystem::path> unrelated{
+        p.dataDirectory / "notes.tmp", p.dataDirectory / "wavefunction_notes.dat",
+        p.dataDirectory / "checkpoint_0000007.bin", p.outputDirectory / "notes.tmp",
+        segment / "notes.txt"};
+    for (const auto &path : unrelated)
+        write(path, "keep");
+    prepareOutput(p, false, 0);
+    require(!std::filesystem::exists(stale), "stale frame backup survived cleanup");
+    require(!std::filesystem::exists(segment / "invocation.txt"),
+            "stale segment record survived cleanup");
+    for (const auto &path : unrelated)
+        require(read(path) == "keep", "overwrite removed an unrelated file");
+}
+
+void testMalformedCommitPreservesJournal() {
+    TemporaryDirectory temporary;
+    Parameters p;
+    p.dataDirectory = temporary.path() / "data";
+    p.outputDirectory = temporary.path() / "output";
+    p.overwriteOutput = true;
+    prepareOutput(p, false, 0);
+    write(p.dataDirectory / "wavefunction_00000000.dat", "previous");
+    beginOutputTransaction(p, 0);
+    write(p.dataDirectory / "restart_state.txt",
+          "version 1\ntime 0\nframe 0\ncheckpoint checkpoint_00000000.bin\nunexpected\n");
+    bool rejected = false;
+    try {
+        recoverOutputTransaction(p);
+    } catch (const std::runtime_error &) {
+        rejected = true;
+    }
+    require(rejected, "recovery accepted malformed restart metadata");
+    require(std::filesystem::exists(p.dataDirectory / "output_transaction.txt"),
+            "recovery removed journal");
+    require(read(p.dataDirectory / "wavefunction_00000000.dat.previous") == "previous",
+            "recovery removed backup");
+}
+
 void testCsvRecovery() {
     TemporaryDirectory temporary;
     Parameters p;
@@ -76,6 +126,8 @@ void testCsvRecovery() {
 int main() {
     try {
         testCsvRecovery();
+        testMalformedCommitPreservesJournal();
+        testOverwritePreservesUnrelatedFiles();
         TemporaryDirectory temporary;
         Parameters parameters;
         parameters.dataDirectory = temporary.path() / "data";

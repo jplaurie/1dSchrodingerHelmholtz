@@ -2,6 +2,7 @@
 
 #include "hdf5_io.hpp"
 #include "io_utils.hpp"
+#include "output_layout.hpp"
 #include "spectral.hpp"
 
 #include <algorithm>
@@ -17,6 +18,7 @@
 #include <utility>
 
 namespace {
+constexpr std::uint64_t checkpointVersion = 3;
 constexpr std::array<char, 8> checkpointMagic{'S', 'H', '1', 'D', 'R', 'S', 'T', '1'};
 constexpr std::string_view diagnosticsHeader =
     "time,frame,wave_action,linear_energy,chemical_energy,nonlinear_energy,"
@@ -42,12 +44,6 @@ std::uint64_t parseFrame(std::string_view text, const std::filesystem::path &pat
     if (error != std::errc{} || end != text.data() + text.size())
         throw std::runtime_error("invalid frame in CSV during recovery: " + path.string());
     return frame;
-}
-
-std::string frameName(const std::string &prefix, std::uint64_t frame, const std::string &suffix) {
-    std::ostringstream name;
-    name << prefix << std::setw(8) << std::setfill('0') << frame << suffix;
-    return name.str();
 }
 
 template <class T> void writeBinary(std::ostream &out, const T &value) {
@@ -87,65 +83,6 @@ void validateAverages(const Parameters &parameters, const RestartState &state) {
         if (values->size() != expected ||
             !std::all_of(values->begin(), values->end(), [](double v) { return std::isfinite(v); }))
             throw std::runtime_error("invalid checkpoint diagnostic averages");
-}
-
-// Version-one checkpoints did not store sums. Reconstruct their history once
-// from instantaneous CSV columns, rather than their segment-local averages.
-void restoreLegacyAverages(const Parameters &parameters, RestartState &state) {
-    const auto bins = parameters.gridPoints / 2;
-    auto &averages = state.averages;
-    averages.spectrum.assign(bins, 0.0);
-    averages.waveFlux.assign(bins, 0.0);
-    averages.energyFlux.assign(bins, 0.0);
-    const auto accumulate = [&](const char *name, std::string_view header,
-                                std::vector<double> &first, std::vector<double> *second) {
-        const auto path = parameters.outputDirectory / name;
-        std::ifstream input(path);
-        std::string line;
-        if (!std::getline(input, line) || line != header)
-            throw std::runtime_error("cannot restore legacy averages from: " + path.string());
-        std::uint64_t completedFrames = 0;
-        std::size_t bin = 0;
-        while (std::getline(input, line)) {
-            if (line.empty() || line.front() == '#')
-                continue;
-            std::istringstream fields(line);
-            std::array<std::string, 7> columns;
-            const std::size_t count = second ? 7 : 6;
-            for (std::size_t i = 0; i < count; ++i)
-                if (!std::getline(fields, columns[i], ','))
-                    throw std::runtime_error("incomplete legacy CSV row: " + path.string());
-            const auto frame = parseFrame(columns[1], path);
-            if (frame > state.frame)
-                continue;
-            if (completedFrames == state.frame || frame != completedFrames + 1)
-                throw std::runtime_error("legacy CSV frames are incomplete or unordered: " +
-                                         path.string());
-            const auto number = [&](std::size_t column) {
-                double value = 0.0;
-                const auto &text = columns[column];
-                const auto [end, error] =
-                    std::from_chars(text.data(), text.data() + text.size(), value);
-                if (error != std::errc{} || end != text.data() + text.size() ||
-                    !std::isfinite(value))
-                    throw std::runtime_error("invalid legacy diagnostic value: " + path.string());
-                return value;
-            };
-            first[bin] += number(3);
-            if (second)
-                (*second)[bin] += number(4);
-            if (++bin == bins) {
-                bin = 0;
-                ++completedFrames;
-            }
-        }
-        if (!input.eof() || bin != 0 || completedFrames != state.frame)
-            throw std::runtime_error("legacy diagnostic history is incomplete: " + path.string());
-    };
-    accumulate("spectra.csv", spectraHeader, averages.spectrum, nullptr);
-    accumulate("fluxes.csv", fluxesHeader, averages.waveFlux, &averages.energyFlux);
-    averages.count = state.frame;
-    validateAverages(parameters, state);
 }
 
 SpectralField readInitialCondition(const Parameters &parameters, ComplexTransform &transform) {
@@ -214,13 +151,15 @@ RestartState readCheckpoint(const Parameters &parameters, const std::filesystem:
     RestartState state;
     double domainLength = 0.0;
     readBinary(in, version);
+    if (version != checkpointVersion)
+        throw std::runtime_error("unsupported checkpoint version " + std::to_string(version) +
+                                 "; expected " + std::to_string(checkpointVersion));
     readBinary(in, count);
     readBinary(in, domainLength);
     readBinary(in, state.time);
     readBinary(in, state.frame);
     readBinary(in, state.randomSeed);
-    if ((version != 1 && version != 2 && version != 3) || count != parameters.gridPoints ||
-        !std::isfinite(domainLength) ||
+    if (count != parameters.gridPoints || !std::isfinite(domainLength) ||
         std::abs(domainLength - parameters.domainLength) >
             1.e-12 * std::max(1.0, std::abs(parameters.domainLength)))
         throw std::runtime_error("checkpoint grid or domain does not match the parameter file");
@@ -233,26 +172,19 @@ RestartState readCheckpoint(const Parameters &parameters, const std::filesystem:
         readBinary(in, imaginary);
         coefficient = Complex(real, imaginary);
     }
-    if (version >= 2) {
-        readBinary(in, state.averages.count);
-        if (version == 2 && state.averages.count != state.frame)
-            throw std::runtime_error("checkpoint diagnostic sample count does not match its frame");
-        if (state.averages.count != 0)
-            for (auto *values :
-                 {&state.averages.spectrum, &state.averages.waveFlux, &state.averages.energyFlux}) {
-                values->resize(parameters.gridPoints / 2);
-                for (double &value : *values)
-                    readBinary(in, value);
-            }
-        validateAverages(parameters, state);
-    }
-    if (version >= 3)
-        readBinary(in, state.completedSteps);
+    readBinary(in, state.averages.count);
+    if (state.averages.count != 0)
+        for (auto *values :
+             {&state.averages.spectrum, &state.averages.waveFlux, &state.averages.energyFlux}) {
+            values->resize(parameters.gridPoints / 2);
+            for (double &value : *values)
+                readBinary(in, value);
+        }
+    validateAverages(parameters, state);
+    readBinary(in, state.completedSteps);
     if (!std::isfinite(state.time) || state.time < 0.0 || !finiteField(state.wavefunction) ||
         in.peek() != std::ifstream::traits_type::eof())
         throw std::runtime_error("invalid checkpoint payload: " + path.string());
-    if (version == 1 && state.frame != 0)
-        restoreLegacyAverages(parameters, state);
     state.restarting = true;
     return state;
 }
@@ -267,8 +199,7 @@ void writeCheckpoint(const Parameters &parameters, const RestartState &state,
         if (!out)
             throw std::runtime_error("cannot write checkpoint: " + path.string());
         out.write(checkpointMagic.data(), static_cast<std::streamsize>(checkpointMagic.size()));
-        const std::uint64_t version = 3;
-        writeBinary(out, version);
+        writeBinary(out, checkpointVersion);
         writeBinary(out, static_cast<std::uint64_t>(parameters.gridPoints));
         writeBinary(out, parameters.domainLength);
         writeBinary(out, state.time);
@@ -294,16 +225,46 @@ void writeCheckpoint(const Parameters &parameters, const RestartState &state,
 
 bool managedDataFile(const std::filesystem::path &path) {
     const auto name = path.filename().string();
-    return name == "restart_state.txt" || name == "output_transaction.txt" ||
-           name.ends_with(".tmp") || name.ends_with(".previous") ||
-           name.starts_with("wavefunction_") || name.starts_with("checkpoint_");
+    if (name == "restart_state.txt" || name == "restart_state.txt.tmp" ||
+        name == "output_transaction.txt" || name == "output_transaction.tmp")
+        return true;
+    std::string_view base = name;
+    for (std::string_view suffix : {".tmp", ".previous"})
+        if (base.ends_with(suffix)) {
+            base.remove_suffix(suffix.size());
+            break;
+        }
+    return std::ranges::any_of(frameNames, [&](auto pattern) { return pattern.matches(base); });
 }
 
 bool managedOutputFile(const std::filesystem::path &path) {
     const auto name = path.filename().string();
-    return name == "diagnostics.csv" || name == "spectra.csv" || name == "fluxes.csv" ||
-           name == "modes.csv" || name == "forcing_summary.csv" || name == "forcing_spectrum.csv" ||
-           name == "resolved_parameters.txt" || name.ends_with(".tmp");
+    std::string_view base = name;
+    if (base.ends_with(".tmp"))
+        base.remove_suffix(4);
+    return std::ranges::find(csvNames, base) != csvNames.end() ||
+           std::ranges::find(runRecordNames, base) != runRecordNames.end();
+}
+
+void cleanSegments(const std::filesystem::directory_entry &root) {
+    if (!std::filesystem::is_directory(root.symlink_status()))
+        return;
+    for (const auto &segment : std::filesystem::directory_iterator(root)) {
+        if (!std::filesystem::is_directory(segment.symlink_status()) ||
+            !segmentName.matches(segment.path().filename().string()))
+            continue;
+        for (const auto &entry : std::filesystem::directory_iterator(segment)) {
+            const auto name = entry.path().filename().string();
+            if ((name == "invocation.txt" ||
+                 std::ranges::find(runRecordNames, name) != runRecordNames.end()) &&
+                !std::filesystem::is_directory(entry.symlink_status()))
+                std::filesystem::remove(entry);
+        }
+        if (std::filesystem::is_empty(segment))
+            std::filesystem::remove(segment);
+    }
+    if (std::filesystem::is_empty(root))
+        std::filesystem::remove(root);
 }
 
 void trimCsv(const std::filesystem::path &path, std::uint64_t committedFrame,
@@ -360,30 +321,16 @@ void createCsv(const std::filesystem::path &path, std::string_view header) {
 } // namespace
 
 RestartState readRestartOrInitial(const Parameters &parameters, ComplexTransform &baseTransform) {
-    const auto statePath = parameters.dataDirectory / "restart_state.txt";
-    if (!std::filesystem::exists(statePath)) {
+    const auto metadata = readRestartMetadata(parameters.dataDirectory);
+    if (!metadata) {
         RestartState state;
         state.randomSeed = parameters.randomSeed;
         state.wavefunction = readInitialCondition(parameters, baseTransform);
         return state;
     }
-    std::ifstream stateFile(statePath);
-    if (!stateFile)
-        throw std::runtime_error("cannot open restart state: " + statePath.string());
-    std::string key, checkpointName;
-    std::uint64_t version = 0;
-    std::uint64_t frame = 0;
-    double time = 0.0;
-    if (!(stateFile >> key >> version) || key != "version" || version != 1 ||
-        !(stateFile >> key >> time) || key != "time" || !(stateFile >> key >> frame) ||
-        key != "frame" || !(stateFile >> key >> checkpointName) || key != "checkpoint" ||
-        !std::isfinite(time) || time < 0.0)
-        throw std::runtime_error("invalid restart state: " + statePath.string());
-    std::string extra;
-    if (stateFile >> extra)
-        throw std::runtime_error("unexpected data in restart state: " + statePath.string());
-    RestartState state = readCheckpoint(parameters, parameters.dataDirectory / checkpointName);
-    if (state.frame != frame || std::abs(state.time - time) > 1.e-12)
+    RestartState state =
+        readCheckpoint(parameters, parameters.dataDirectory / metadata->checkpoint);
+    if (state.frame != metadata->frame || std::abs(state.time - metadata->time) > 1.e-12)
         throw std::runtime_error("restart state and checkpoint disagree");
     enforceStateConstraints(parameters, state.wavefunction);
     return state;
@@ -415,13 +362,13 @@ void prepareOutput(const Parameters &parameters, bool restarting, std::uint64_t 
                                  "new directories or set overwriteOutput true");
     if (hasManagedOutput) {
         for (const auto &entry : std::filesystem::directory_iterator(parameters.dataDirectory))
-            if (managedDataFile(entry.path()))
+            if (!entry.is_directory() && managedDataFile(entry.path()))
                 std::filesystem::remove(entry.path());
         for (const auto &entry : std::filesystem::directory_iterator(parameters.outputDirectory)) {
-            if (managedOutputFile(entry.path()))
+            if (!entry.is_directory() && managedOutputFile(entry.path()))
                 std::filesystem::remove(entry.path());
             else if (entry.path().filename() == "segments")
-                std::filesystem::remove_all(entry.path());
+                cleanSegments(entry);
         }
     }
     createCsv(parameters.outputDirectory / "diagnostics.csv", diagnosticsHeader);
@@ -437,8 +384,7 @@ void writeWavefunctionAndRestart(const Parameters &parameters, ComplexTransform 
     SpectralField physical;
     baseTransform.inverse(state.wavefunction, physical);
     if (parameters.fieldOutputFormat != FieldOutputFormat::hdf5) {
-        const auto wavePath =
-            parameters.dataDirectory / frameName("wavefunction_", state.frame, ".dat");
+        const auto wavePath = parameters.dataDirectory / textFrame.format(state.frame);
         writeAtomic(wavePath, [&](const std::filesystem::path &temporary) {
             auto out = numericOutput(temporary);
             out << "# x real imaginary\n" << std::setprecision(17);
@@ -450,14 +396,13 @@ void writeWavefunctionAndRestart(const Parameters &parameters, ComplexTransform 
         });
     }
     if (parameters.fieldOutputFormat != FieldOutputFormat::text) {
-        const auto hdf5Path =
-            parameters.dataDirectory / frameName("wavefunction_", state.frame, ".h5");
+        const auto hdf5Path = parameters.dataDirectory / hdf5Frame.format(state.frame);
         writeAtomic(hdf5Path, [&](const std::filesystem::path &temporary) {
             writeHdf5Field(temporary, parameters, state.time, state.frame, physical);
         });
     }
 
-    const auto checkpointName = frameName("checkpoint_", state.frame, ".bin");
+    const auto checkpointName = checkpointFrame.format(state.frame);
     writeCheckpoint(parameters, state, randomEngineState, normalDistributionState,
                     parameters.dataDirectory / checkpointName);
     const auto statePath = parameters.dataDirectory / "restart_state.txt";

@@ -29,7 +29,7 @@ struct RestartState {
     double time = 0.0;
     std::uint64_t frame = 0;
     std::uint64_t randomSeed = 0;
-    // Counts steps since a fresh run, or since loading a version-1/2 checkpoint.
+    // Counts completed steps across all run segments.
     std::uint64_t completedSteps = 0;
     SpectralField wavefunction;
     std::string randomEngineState;

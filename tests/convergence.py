@@ -6,9 +6,10 @@ from __future__ import annotations
 import argparse
 import cmath
 import math
-import subprocess
 import tempfile
 from pathlib import Path
+
+from solver_test_utils import run
 
 
 def run_case(
@@ -50,13 +51,7 @@ outputDirectory {case / 'output'}
 """,
         encoding="utf-8",
     )
-    result = subprocess.run(
-        [str(executable), str(parameters)], text=True, capture_output=True, check=False
-    )
-    if result.returncode:
-        raise RuntimeError(
-            f"{method}/{steps} failed:\n{result.stdout}\n{result.stderr}"
-        )
+    run(executable, parameters)
     values = (case / "data/wavefunction_00000001.dat").read_text(
         encoding="utf-8"
     ).splitlines()
@@ -152,9 +147,7 @@ def run_nonuniform(executable, root, method, model, remove_mean, steps, initial,
                     dataDirectory=case / "data", outputDirectory=case / "output")
     params = case / "run.params"
     params.write_text("".join(f"{k} {v}\n" for k, v in settings.items()))
-    completed = subprocess.run([str(executable), str(params)], capture_output=True, text=True)
-    if completed.returncode:
-        raise RuntimeError(completed.stderr)
+    run(executable, params)
     physical = [complex(*map(float, line.split()[1:]))
                 for line in (case / "data/wavefunction_00000001.dat").read_text().splitlines()
                 if not line.startswith("#")]

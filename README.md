@@ -5,8 +5,6 @@ domain: the nonlocal Schrödinger–Helmholtz equation, its long-wave limit, and
 the local cubic nonlinear Schrödinger equation. One `model` flag selects the
 equation while the numerical method and output format remain the same.
 
-Current release: `v0.3.0` (2026-10-08).
-
 The solver provides a fully dealiased pseudo-spectral nonlinear evaluation,
 ETDRK2, ETDRK4-B, and integrating-factor RK2 time stepping, reproducible
 stochastic forcing, atomic checkpoints, automatic restart, CSV diagnostics,
@@ -380,7 +378,7 @@ of a run. Sampling and output intervals need not divide one another.
 
 The sampling cadence continues across restarts, including when an invocation
 ends between samples. Omitting `diagnosticSampleIntervalSteps` or setting it
-to `0` retains the original behavior: one average sample per output frame,
+to `0` records one average sample per output frame,
 without an initial-state sample. Diagnostic evaluations require additional
 FFTs, so sampling every step can add noticeable overhead; sampling every
 100 steps is a reasonable starting point to benchmark and refine for your run.
@@ -413,26 +411,22 @@ Floating-point values in text and CSV data use scientific notation.
 Each output frame is protected by a transaction journal covering its CSV rows,
 physical snapshot, checkpoint, and restart metadata. An interrupted frame is
 rolled back automatically on the next invocation; fully committed frames are
-retained. A detected restart always takes precedence over
-`initialConditionFile`; use new output directories for an independent run.
+retained. To resume, run the solver with the same data and output directories.
+Restart takes precedence over `initialConditionFile`. The solver reads
+the version-3 binary checkpoint named in `restart_state.txt` and restores the
+spectral field, random generator and distribution state, diagnostic sums,
+sample count, and completed-step counter. If restart metadata is malformed,
+recovery stops and preserves the transaction journal and frame backups.
 
-Checkpoint format version 3 stores diagnostic sums, an independent sample count,
-and the completed-step counter, so both averages and sampling cadence continue
-across restarts. Versions 1 and 2 remain readable. Version-1 sums are reconstructed
-once from the committed instantaneous CSV history, with the precision available
-in those files; version 2 already stores full-precision sums. For these older
-checkpoints, the new step counter starts at the restart point.
+For a fresh run, `overwriteOutput true` replaces recognized solver files in
+the configured directories. These include numbered snapshots and checkpoints,
+their temporary files and backups, diagnostic CSVs, and run records. Cleanup
+preserves unrelated files, including files stored beside the segment records.
 
 Changing the sampling interval on restart retains all previous sums and their
 sample count, so the combined average mixes the old and new sampling densities.
 Use new run directories for an average with one sampling density throughout.
 Recovery uses bounded memory and leaves clean CSV files in place.
-
-The stage-projection correction changes trajectories relative to v0.3.0 when
-excluded modes would have been generated in intermediate stages. Existing
-checkpoints continue using the corrected method; new runs are needed for
-comparisons with the previous implementation. Older executables cannot read
-the new version-3 checkpoints.
 
 HDF5 files can also be used as `initialConditionFile` values. When HDF5 support
 is enabled, convert a snapshot back to the established text layout with:
@@ -469,15 +463,16 @@ src/
   main.cpp                    executable entry point
   benchmark.cpp               warmed-up complete-timestep benchmark entry point
   parameters.cpp/.hpp         parse, assign, validate, and record settings
-  spectral.cpp/.hpp           Fourier indexing and spectral constraints
+  spectral.cpp/.hpp           Fourier indexing, linear rates, and spectral constraints
   fftw_utils.cpp/.hpp         reusable complex FFTW transforms
   host_stepper.hpp            backend-independent host integration stages
   hdf5_io.cpp/.hpp            optional self-describing field snapshots
   nonlinear.cpp/.hpp          dealiased nonlinear and density operators
-  integrator.hpp              shared ETD and integrating-factor formulas
+  integrator.cpp/.hpp         coefficient setup and integration-stage formulas
   solver.cpp/.hpp             forcing, integration, and run orchestration
   diagnostics.cpp             invariants, spectra, fluxes, and mode output
   output.cpp/.hpp             snapshots, checkpoints, and restart parsing
+  output_layout.cpp/.hpp      managed filenames and restart metadata reader
   output_transaction.cpp      atomic multi-file frame and run records
 examples/                     small reproducible parameter files
 benchmarks/                   runner, raw timings, metadata, and scaling plot

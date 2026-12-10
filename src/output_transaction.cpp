@@ -1,6 +1,7 @@
 #include "output.hpp"
 
 #include "io_utils.hpp"
+#include "output_layout.hpp"
 #include "spectral.hpp"
 
 #include <array>
@@ -11,14 +12,11 @@
 #include <stdexcept>
 
 namespace {
-constexpr std::array csvNames{"diagnostics.csv", "spectra.csv", "fluxes.csv", "modes.csv"};
-
 std::array<std::filesystem::path, 3> frameFiles(const Parameters &parameters, std::uint64_t frame) {
-    std::ostringstream suffix;
-    suffix << std::setw(8) << std::setfill('0') << frame;
-    return {parameters.dataDirectory / ("wavefunction_" + suffix.str() + ".dat"),
-            parameters.dataDirectory / ("checkpoint_" + suffix.str() + ".bin"),
-            parameters.dataDirectory / ("wavefunction_" + suffix.str() + ".h5")};
+    std::array<std::filesystem::path, frameNames.size()> files;
+    for (std::size_t i = 0; i < files.size(); ++i)
+        files[i] = parameters.dataDirectory / frameNames[i].format(frame);
+    return files;
 }
 
 std::filesystem::path appended(const std::filesystem::path &path, const char *suffix) {
@@ -26,18 +24,8 @@ std::filesystem::path appended(const std::filesystem::path &path, const char *su
 }
 
 std::optional<std::uint64_t> committedFrame(const Parameters &parameters) {
-    const auto path = parameters.dataDirectory / "restart_state.txt";
-    if (!std::filesystem::exists(path))
-        return std::nullopt;
-    std::ifstream input(path);
-    std::string key, checkpoint;
-    std::uint64_t version = 0, frame = 0;
-    double time = 0.0;
-    if (!(input >> key >> version) || key != "version" || version != 1 || !(input >> key >> time) ||
-        key != "time" || !(input >> key >> frame) || key != "frame" ||
-        !(input >> key >> checkpoint) || key != "checkpoint")
-        throw std::runtime_error("cannot recover output with malformed restart metadata");
-    return frame;
+    const auto metadata = readRestartMetadata(parameters.dataDirectory);
+    return metadata ? std::optional{metadata->frame} : std::nullopt;
 }
 
 struct Journal {
@@ -46,7 +34,7 @@ struct Journal {
     std::uint64_t previousFrame = 0;
     std::array<bool, csvNames.size()> csvExisted{};
     std::array<std::uintmax_t, csvNames.size()> csvSizes{};
-    std::array<bool, 3> frameExisted{};
+    std::array<bool, frameNames.size()> frameExisted{};
 };
 
 Journal readJournal(const Parameters &parameters) {
@@ -80,9 +68,7 @@ std::filesystem::path nextSegmentDirectory(const Parameters &parameters) {
     const auto root = parameters.outputDirectory / "segments";
     std::filesystem::create_directories(root);
     for (std::uint64_t index = 1;; ++index) {
-        std::ostringstream name;
-        name << "segment_" << std::setw(8) << std::setfill('0') << index;
-        const auto candidate = root / name.str();
+        const auto candidate = root / segmentName.format(index);
         if (std::filesystem::create_directory(candidate))
             return candidate;
     }
@@ -142,7 +128,7 @@ bool recoverOutputTransaction(const Parameters &parameters) {
             std::filesystem::remove(files[i]);
         std::filesystem::remove(appended(files[i], ".tmp"));
     }
-    std::filesystem::remove(parameters.dataDirectory / "restart_state.tmp");
+    std::filesystem::remove(parameters.dataDirectory / "restart_state.txt.tmp");
     removeJournal(parameters);
     return journal.frame == 0 && !committed;
 }
@@ -215,8 +201,7 @@ void writeRunRecords(const Parameters &parameters, double startTime, std::uint64
     invocation << "startTime " << startTime << '\n' << "startFrame " << startFrame << '\n';
     closeChecked(invocation, "failed while writing invocation record");
 
-    for (const char *name :
-         {"resolved_parameters.txt", "forcing_summary.csv", "forcing_spectrum.csv"}) {
+    for (const char *name : runRecordNames) {
         const auto target = parameters.outputDirectory / name;
         const auto temporary = std::filesystem::path(target.string() + ".tmp");
         std::filesystem::copy_file(segment / name, temporary,

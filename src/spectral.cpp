@@ -71,3 +71,39 @@ void enforceStateConstraints(const Parameters &parameters, SpectralField &field)
     if (parameters.hypoviscosity > 0.0 && parameters.hypoviscosityOrder < 0.0)
         field[0] = Complex{};
 }
+
+void requireFinite(const SpectralField &values, const char *description) {
+    if (!std::all_of(values.begin(), values.end(), [](Complex value) {
+            return std::isfinite(value.real()) && std::isfinite(value.imag());
+        }))
+        throw std::runtime_error(std::string(description) + " contains a non-finite coefficient");
+}
+
+double quadraticHamiltonian(const Parameters &parameters, double k2) {
+    return -parameters.dispersionCoefficient * k2 + parameters.chemicalPotential;
+}
+
+double hypoDampingRate(const Parameters &parameters, double k2) {
+    if (parameters.hypoviscosity == 0 || (k2 == 0 && parameters.hypoviscosityOrder < 0))
+        return 0;
+    return parameters.hypoviscosity * std::pow(k2, parameters.hypoviscosityOrder);
+}
+
+double hyperDampingRate(const Parameters &parameters, double k2) {
+    if (parameters.hyperviscosity == 0)
+        return 0;
+    return parameters.hyperviscosity * std::pow(k2, parameters.hyperviscosityOrder);
+}
+
+SpectralField buildLinearOperator(const Parameters &parameters) {
+    SpectralField rates(parameters.gridPoints);
+    for (std::size_t i = 0; i < rates.size(); ++i) {
+        const double k = waveNumber(parameters, i), k2 = k * k;
+        rates[i] = {-hyperDampingRate(parameters, k2) - hypoDampingRate(parameters, k2),
+                    -quadraticHamiltonian(parameters, k2)};
+    }
+    if (parameters.hypoviscosity > 0 && parameters.hypoviscosityOrder < 0)
+        rates[0] = Complex{};
+    requireFinite(rates, "linear operator; reduce dissipation coefficients or orders");
+    return rates;
+}

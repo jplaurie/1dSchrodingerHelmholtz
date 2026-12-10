@@ -19,8 +19,6 @@ class Solver {
     [[nodiscard]] double benchmark(std::uint64_t warmupSteps, std::uint64_t measuredSteps);
 
   private:
-    void buildLinearOperator();
-    void buildIntegrationCoefficients();
     void buildForcing();
     void generateNoise();
     void step(SpectralField &wavefunction);
@@ -34,13 +32,11 @@ class Solver {
     Parameters parameters_;
     ComplexTransform baseTransform_;
     NonlinearOperator nonlinearOperator_;
-    SpectralField linearOperator_;
     IntegrationCoefficients coefficients_;
     SpectralField noise_, deterministicForcing_;
     HostIntegrationWorkspace integrationWorkspace_;
     std::vector<double> forcingAmplitude_, stochasticNoiseScale_;
     std::vector<std::size_t> forcedIndices_;
-    std::size_t forcedModeCount_ = 0;
     double waveActionInjectionCoefficient_ = 0.0;
     double quadraticEnergyInjectionCoefficient_ = 0.0;
     std::mt19937_64 random_;

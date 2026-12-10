@@ -16,12 +16,6 @@ bool finiteValues(const std::vector<double> &values) {
                        [](double value) { return std::isfinite(value); });
 }
 
-std::ofstream scientificOutput(const std::filesystem::path &path,
-                               std::ios::openmode mode = std::ios::out) {
-    auto output = numericOutput(path, mode);
-    return output;
-}
-
 } // namespace
 
 DiagnosticsSample evaluateDiagnostics(const Parameters &parameters,
@@ -54,26 +48,19 @@ DiagnosticsSample evaluateDiagnostics(const Parameters &parameters,
         const std::size_t bin = static_cast<std::size_t>(std::abs(mode));
         const double k = waveNumber(parameters, i), k2 = k * k;
         const double power = std::norm(wavefunction[i]);
-        const double hamiltonian =
-            -parameters.dispersionCoefficient * k2 + parameters.chemicalPotential;
+        const double hamiltonian = quadraticHamiltonian(parameters, k2);
         waveAction += parameters.domainLength * power;
         linearEnergy += parameters.domainLength * (-parameters.dispersionCoefficient * k2) * power;
         chemicalEnergy += parameters.domainLength * parameters.chemicalPotential * power;
         spectrum[bin] += power;
         quadraticSpectrum[bin] += hamiltonian * power;
         wavefunctionDot[i] = Complex(0.0, -hamiltonian) * wavefunction[i] + nonlinearRhs[i];
-        if (parameters.hypoviscosity > 0.0 && (k2 > 0.0 || parameters.hypoviscosityOrder >= 0.0)) {
-            const double rate =
-                parameters.hypoviscosity * std::pow(k2, parameters.hypoviscosityOrder);
-            waveHypo += 2.0 * parameters.domainLength * rate * power;
-            energyHypo += 2.0 * parameters.domainLength * rate * hamiltonian * power;
-        }
-        if (parameters.hyperviscosity > 0.0) {
-            const double rate =
-                parameters.hyperviscosity * std::pow(k2, parameters.hyperviscosityOrder);
-            waveHyper += 2.0 * parameters.domainLength * rate * power;
-            energyHyper += 2.0 * parameters.domainLength * rate * hamiltonian * power;
-        }
+        const double hypo = hypoDampingRate(parameters, k2);
+        const double hyper = hyperDampingRate(parameters, k2);
+        waveHypo += 2.0 * parameters.domainLength * hypo * power;
+        energyHypo += 2.0 * parameters.domainLength * hypo * hamiltonian * power;
+        waveHyper += 2.0 * parameters.domainLength * hyper * power;
+        energyHyper += 2.0 * parameters.domainLength * hyper * hamiltonian * power;
     }
     nonlinearOperator.densityTimeDerivativeSpectrum(wavefunction, wavefunctionDot, densityDot);
 
@@ -151,7 +138,7 @@ void appendDiagnostics(const Parameters &parameters, double time, std::uint64_t 
     if (averages.count == 0)
         throw std::runtime_error("cannot write diagnostics without average samples");
     {
-        auto out = scientificOutput(parameters.outputDirectory / "diagnostics.csv", std::ios::app);
+        auto out = numericOutput(parameters.outputDirectory / "diagnostics.csv", std::ios::app);
         out << std::setprecision(17) << time << ',' << frame << ',' << sample.waveAction << ','
             << sample.linearEnergy << ',' << sample.chemicalEnergy << ',' << sample.nonlinearEnergy
             << ',' << sample.totalEnergy << ',' << sample.waveHypo << ',' << sample.waveHyper << ','
@@ -159,7 +146,7 @@ void appendDiagnostics(const Parameters &parameters, double time, std::uint64_t 
         closeChecked(out, "failed while writing diagnostics.csv");
     }
     {
-        auto out = scientificOutput(parameters.outputDirectory / "spectra.csv", std::ios::app);
+        auto out = numericOutput(parameters.outputDirectory / "spectra.csv", std::ios::app);
         const double dk = 2.0 * sh1dPi / parameters.domainLength;
         for (std::size_t i = 0; i < bins; ++i)
             out << time << ',' << frame << ',' << dk * static_cast<double>(i) << ','
@@ -168,7 +155,7 @@ void appendDiagnostics(const Parameters &parameters, double time, std::uint64_t 
         closeChecked(out, "failed while writing spectra.csv");
     }
     {
-        auto out = scientificOutput(parameters.outputDirectory / "fluxes.csv", std::ios::app);
+        auto out = numericOutput(parameters.outputDirectory / "fluxes.csv", std::ios::app);
         const double dk = 2.0 * sh1dPi / parameters.domainLength;
         for (std::size_t i = 0; i < bins; ++i)
             out << time << ',' << frame << ',' << dk * static_cast<double>(i) << ','
@@ -178,7 +165,7 @@ void appendDiagnostics(const Parameters &parameters, double time, std::uint64_t 
         closeChecked(out, "failed while writing fluxes.csv");
     }
     if (parameters.writeModeDiagnostics) {
-        auto out = scientificOutput(parameters.outputDirectory / "modes.csv", std::ios::app);
+        auto out = numericOutput(parameters.outputDirectory / "modes.csv", std::ios::app);
         for (std::size_t i = 0; i < parameters.gridPoints; ++i)
             out << time << ',' << frame << ',' << signedWave(i, parameters.gridPoints) << ','
                 << waveNumber(parameters, i) << ',' << wavefunction[i].real() << ','

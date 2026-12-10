@@ -12,15 +12,6 @@
 #include <stdexcept>
 
 namespace {
-SpectralField makeSpectralField(std::size_t count) { return SpectralField(count); }
-
-void requireFinite(const SpectralField &values, const char *description) {
-    if (!std::all_of(values.begin(), values.end(), [](Complex value) {
-            return std::isfinite(value.real()) && std::isfinite(value.imag());
-        }))
-        throw std::runtime_error(std::string(description) + " contains a non-finite coefficient");
-}
-
 std::uint64_t resolveRandomSeed(std::uint64_t seed) {
     if (seed != 0)
         return seed;
@@ -65,120 +56,37 @@ double forcingEnvelope(const Parameters &parameters, std::size_t index) {
     }
     throw std::logic_error("unknown forcing profile");
 }
+std::vector<double> buildNoiseScales(const SpectralField &linearRates, double h) {
+    std::vector<double> scales(linearRates.size());
+    for (std::size_t i = 0; i < scales.size(); ++i) {
+        const double a = linearRates[i].real(), ah = a * h;
+        const double variance =
+            std::abs(ah) < 1.e-8 ? h * (1.0 + ah) : std::expm1(2.0 * ah) / (2.0 * a);
+        if (!(variance >= 0.0) || !std::isfinite(variance))
+            throw std::runtime_error("stochastic integration coefficient is non-finite");
+        scales[i] = std::sqrt(variance);
+    }
+    return scales;
+}
 } // namespace
 
 Solver::Solver(Parameters parameters)
     : parameters_(std::move(parameters)), baseTransform_(parameters_.gridPoints),
-      nonlinearOperator_(parameters_), linearOperator_(makeSpectralField(parameters_.gridPoints)),
-      noise_(parameters_.usesStochasticForcing() ? makeSpectralField(parameters_.gridPoints)
+      nonlinearOperator_(parameters_),
+      noise_(parameters_.usesStochasticForcing() ? SpectralField(parameters_.gridPoints)
                                                  : SpectralField{}),
       deterministicForcing_(parameters_.usesDeterministicForcing()
-                                ? makeSpectralField(parameters_.gridPoints)
+                                ? SpectralField(parameters_.gridPoints)
                                 : SpectralField{}),
       forcingAmplitude_(parameters_.gridPoints),
-      stochasticNoiseScale_(parameters_.usesStochasticForcing()
-                                ? std::vector<double>(parameters_.gridPoints)
-                                : std::vector<double>{}),
       random_(parameters_.randomSeed = resolveRandomSeed(parameters_.randomSeed)) {
     integrationWorkspace_.initialize(parameters_.gridPoints, parameters_.nonlinearStageCount());
-    buildLinearOperator();
-    buildIntegrationCoefficients();
-    SpectralField{}.swap(linearOperator_);
+    const auto linearRates = buildLinearOperator(parameters_);
+    coefficients_ = buildIntegrationCoefficients(parameters_, linearRates);
+    if (parameters_.usesStochasticForcing())
+        stochasticNoiseScale_ = buildNoiseScales(linearRates, parameters_.timeStep);
     if (parameters_.forcingEnabled)
         buildForcing();
-}
-
-void Solver::buildLinearOperator() {
-    for (std::size_t i = 0; i < parameters_.gridPoints; ++i) {
-        const double k = waveNumber(parameters_, i), k2 = k * k;
-        const double hamiltonian =
-            -parameters_.dispersionCoefficient * k2 + parameters_.chemicalPotential;
-        Complex value(0.0, -hamiltonian);
-        if (parameters_.hyperviscosity > 0.0)
-            value -= parameters_.hyperviscosity * std::pow(k2, parameters_.hyperviscosityOrder);
-        if (parameters_.hypoviscosity > 0.0 && (k2 > 0.0 || parameters_.hypoviscosityOrder >= 0.0))
-            value -= parameters_.hypoviscosity * std::pow(k2, parameters_.hypoviscosityOrder);
-        linearOperator_[i] = value;
-    }
-    if (parameters_.hypoviscosity > 0.0 && parameters_.hypoviscosityOrder < 0.0)
-        linearOperator_[0] = Complex{};
-    requireFinite(linearOperator_, "linear operator; reduce dissipation coefficients or orders");
-}
-
-void Solver::buildIntegrationCoefficients() {
-    const auto phi = [](Complex z, int order) {
-        double factorial = 1.0;
-        for (int k = 2; k <= order; ++k)
-            factorial *= static_cast<double>(k);
-        if (std::abs(z) < 2.0) {
-            Complex term = 1.0 / factorial;
-            Complex sum = term;
-            for (int k = 1; k < 96; ++k) {
-                term *= z / static_cast<double>(order + k);
-                sum += term;
-                if (std::abs(term) < 1.e-17 * std::max(1.0, std::abs(sum)))
-                    break;
-            }
-            return sum;
-        }
-        Complex value = (std::exp(z) - 1.0) / z;
-        double previousFactorial = 1.0;
-        for (int k = 2; k <= order; ++k) {
-            value = (value - 1.0 / previousFactorial) / z;
-            previousFactorial *= static_cast<double>(k);
-        }
-        return value;
-    };
-
-    auto &coefficients = coefficients_;
-    coefficients.e1 = makeSpectralField(parameters_.gridPoints);
-    if (parameters_.usesEtd()) {
-        coefficients.q1 = makeSpectralField(parameters_.gridPoints);
-        coefficients.f1 = makeSpectralField(parameters_.gridPoints);
-    }
-    if (parameters_.integrator == Integrator::etd4) {
-        coefficients.e2 = makeSpectralField(parameters_.gridPoints);
-        coefficients.q2 = makeSpectralField(parameters_.gridPoints);
-        coefficients.q3 = makeSpectralField(parameters_.gridPoints);
-        coefficients.q4 = makeSpectralField(parameters_.gridPoints);
-        coefficients.q5 = makeSpectralField(parameters_.gridPoints);
-        coefficients.f2 = makeSpectralField(parameters_.gridPoints);
-        coefficients.f3 = makeSpectralField(parameters_.gridPoints);
-    }
-
-    const double h = parameters_.timeStep;
-    for (std::size_t i = 0; i < parameters_.gridPoints; ++i) {
-        const Complex z = h * linearOperator_[i];
-        coefficients.e1[i] = std::exp(z);
-        if (parameters_.integrator == Integrator::etd2) {
-            coefficients.q1[i] = h * phi(z, 1);
-            coefficients.f1[i] = h * phi(z, 2);
-        } else if (parameters_.integrator == Integrator::etd4) {
-            const Complex p1 = phi(z, 1), p2 = phi(z, 2), p3 = phi(z, 3);
-            const Complex halfP1 = phi(0.5 * z, 1);
-            const Complex halfP2 = phi(0.5 * z, 2);
-            coefficients.e2[i] = std::exp(0.5 * z);
-            coefficients.q1[i] = 0.5 * h * halfP1;
-            coefficients.q2[i] = h * (0.5 * halfP1 - halfP2);
-            coefficients.q3[i] = h * halfP2;
-            coefficients.q4[i] = h * (p1 - 2.0 * p2);
-            coefficients.q5[i] = 2.0 * h * p2;
-            coefficients.f1[i] = h * (p1 - 3.0 * p2 + 4.0 * p3);
-            coefficients.f2[i] = h * (p2 - 2.0 * p3);
-            coefficients.f3[i] = h * (-p2 + 4.0 * p3);
-        }
-        if (!stochasticNoiseScale_.empty()) {
-            const double a = linearOperator_[i].real();
-            const double ah = a * h;
-            const double variance =
-                std::abs(ah) < 1.e-8 ? h * (1.0 + ah) : std::expm1(2.0 * ah) / (2.0 * a);
-            if (!(variance >= 0.0) || !std::isfinite(variance))
-                throw std::runtime_error("stochastic integration coefficient is non-finite");
-            stochasticNoiseScale_[i] = std::sqrt(variance);
-        }
-    }
-    for (const SpectralField *values : coefficients.fields())
-        requireFinite(*values, "time-integration coefficients");
 }
 
 void Solver::buildForcing() {
@@ -191,16 +99,13 @@ void Solver::buildForcing() {
         forcingAmplitude_[i] = amplitude;
         if (amplitude != 0.0) {
             forcedIndices_.push_back(i);
-            ++forcedModeCount_;
             waveActionInjectionCoefficient_ += amplitude * amplitude;
             const double signedK = waveNumber(parameters_, i);
             quadraticEnergyInjectionCoefficient_ +=
-                (-parameters_.dispersionCoefficient * signedK * signedK +
-                 parameters_.chemicalPotential) *
-                amplitude * amplitude;
+                quadraticHamiltonian(parameters_, signedK * signedK) * amplitude * amplitude;
         }
     }
-    if (forcedModeCount_ == 0)
+    if (forcedIndices_.empty())
         throw std::runtime_error(
             "forcingEnabled is true, but the selected profile contains no modes");
     if (!(waveActionInjectionCoefficient_ > 0.0) ||
@@ -281,13 +186,9 @@ void Solver::restoreRandomState(RestartState &state) {
     std::istringstream engineState(state.randomEngineState);
     if (!(engineState >> random_))
         throw std::runtime_error("cannot restore random-generator state");
-    if (!state.normalDistributionState.empty()) {
-        std::istringstream distributionState(state.normalDistributionState);
-        if (!(distributionState >> normal_))
-            throw std::runtime_error("cannot restore normal-distribution state");
-    } else {
-        normal_.reset();
-    }
+    std::istringstream distributionState(state.normalDistributionState);
+    if (!(distributionState >> normal_))
+        throw std::runtime_error("cannot restore normal-distribution state");
     parameters_.randomSeed = state.randomSeed;
 }
 
@@ -300,8 +201,9 @@ RestartState Solver::prepareRun() {
     restoreRandomState(state);
     if (!recoveredFresh) {
         prepareOutput(parameters_, state.restarting, state.frame);
-        writeRunRecords(parameters_, state.time, state.frame, forcingAmplitude_, forcedModeCount_,
-                        waveActionInjectionCoefficient_, quadraticEnergyInjectionCoefficient_);
+        writeRunRecords(parameters_, state.time, state.frame, forcingAmplitude_,
+                        forcedIndices_.size(), waveActionInjectionCoefficient_,
+                        quadraticEnergyInjectionCoefficient_);
     }
     // Seed explicit-cadence averages even when the first stored frame precedes
     // the first sampling interval. Existing checkpoint sums are never sampled twice.

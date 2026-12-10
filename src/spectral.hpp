@@ -20,3 +20,9 @@ void extractBaseSpectrum(const Parameters &parameters, std::span<const Complex> 
                          std::span<Complex> base);
 void filterPaddedSpectrum(const Parameters &parameters, std::span<Complex> field);
 void enforceStateConstraints(const Parameters &parameters, SpectralField &field);
+
+void requireFinite(const SpectralField &values, const char *description);
+double quadraticHamiltonian(const Parameters &parameters, double k2);
+double hypoDampingRate(const Parameters &parameters, double k2);
+double hyperDampingRate(const Parameters &parameters, double k2);
+SpectralField buildLinearOperator(const Parameters &parameters);

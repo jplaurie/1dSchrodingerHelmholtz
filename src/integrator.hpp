@@ -14,6 +14,9 @@ struct IntegrationCoefficients {
     }
 };
 
+IntegrationCoefficients buildIntegrationCoefficients(const Parameters &parameters,
+                                                     const SpectralField &linearRates);
+
 struct IntegrationFinishValues {
     Complex initial;
     Complex stageA;

@@ -10,7 +10,7 @@ import struct
 import tempfile
 from pathlib import Path
 
-from regression import run, write_initial, write_parameters
+from solver_test_utils import run, write_initial, write_parameters
 
 
 QUANTITIES = {
