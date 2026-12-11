@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+from functools import lru_cache
 from datetime import datetime, timezone
 import json
 import math
@@ -12,6 +13,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import subprocess
 import sys
 
@@ -23,15 +25,44 @@ def output(command: list[str]) -> str:
         return "unknown"
 
 
-def physical_cores() -> int:
-    cores: set[tuple[str, str]] = set()
-    for cpu in Path("/sys/devices/system/cpu").glob("cpu[0-9]*"):
+@lru_cache(maxsize=1)
+def cpu_topology() -> list[list[int]]:
+    if not hasattr(os, "sched_getaffinity"):
+        return []
+    cores: dict[tuple[str, str], list[int]] = {}
+    for cpu in sorted(os.sched_getaffinity(0)):
+        topology = Path(f"/sys/devices/system/cpu/cpu{cpu}/topology")
         try:
-            cores.add(((cpu / "topology/physical_package_id").read_text().strip(),
-                       (cpu / "topology/core_id").read_text().strip()))
+            package = (topology / "physical_package_id").read_text().strip()
+            core = (topology / "core_id").read_text().strip()
         except OSError:
-            pass
-    return len(cores) or (os.cpu_count() or 1)
+            return []
+        cores.setdefault((package, core), []).append(cpu)
+    return list(cores.values())
+
+
+def physical_cores() -> int:
+    return len(cpu_topology()) or (os.cpu_count() or 1)
+
+
+def cpu_mask(threads: int) -> list[int]:
+    cores = cpu_topology()
+    if not cores or not shutil.which("taskset"):
+        return []
+    physical = [core[0] for core in cores]
+    siblings = [cpu for core in cores for cpu in core[1:]]
+    return (physical + siblings)[:threads]
+
+
+def benchmark_environment(threads: int) -> dict[str, str]:
+    environment = os.environ.copy()
+    # OpenMP binding narrows the calling thread's mask before FFTW creates its
+    # pthread workers. Keep the whole process mask available to both pools.
+    environment.update({"OMP_NUM_THREADS": str(threads), "OMP_PROC_BIND": "FALSE",
+                        "OMP_DYNAMIC": "FALSE"})
+    environment.pop("OMP_PLACES", None)
+    environment.pop("GOMP_CPU_AFFINITY", None)
+    return environment
 
 
 def parse_result(stdout: str) -> dict[str, str]:
@@ -46,13 +77,12 @@ def parse_result(stdout: str) -> dict[str, str]:
 
 def run_once(executable: Path, resolution: int, steps: int, warmup: int,
              threads: int) -> dict[str, str]:
-    environment = os.environ.copy()
-    environment.update({"OMP_NUM_THREADS": str(threads), "OMP_PROC_BIND": "close",
-                        "OMP_PLACES": "cores"})
-    completed = subprocess.run(
-        [str(executable), str(resolution), str(steps), str(warmup), str(threads)],
-        text=True, capture_output=True, env=environment
-    )
+    command = [str(executable), str(resolution), str(steps), str(warmup), str(threads)]
+    cpus = cpu_mask(threads)
+    if cpus:
+        command = ["taskset", "--cpu-list", ",".join(map(str, cpus)), *command]
+    completed = subprocess.run(command, text=True, capture_output=True,
+                               env=benchmark_environment(threads))
     if completed.returncode:
         raise RuntimeError(f"benchmark failed ({executable.name}, {threads} threads):\n"
                            f"{completed.stdout}{completed.stderr}")
@@ -85,6 +115,9 @@ def metadata(repo: Path, args: argparse.Namespace) -> dict[str, object]:
         "hostname": platform.node(), "platform": platform.platform(),
         "cpu_model": cpu_model, "logical_cpus": os.cpu_count(),
         "physical_cores_detected": physical_cores(), "thread_counts": args.threads,
+        "openmp_proc_bind": False,
+        "cpu_masks_by_thread_count": {count: cpu_mask(count) or None
+                                      for count in sorted({1, *args.threads})},
         "compiler": output(["c++", "--version"]).splitlines()[0],
         "fftw": output(["pkg-config", "--modversion", "fftw3"]),
         "git_commit": output(["git", "-C", str(repo), "rev-parse", "HEAD"]),

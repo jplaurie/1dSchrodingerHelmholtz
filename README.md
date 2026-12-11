@@ -262,35 +262,36 @@ Use `-DSH1D_HDF5=OFF` to disable HDF5 discovery explicitly.
 
 ## Performance benchmark
 
-This benchmark measures complete Schrödinger--Helmholtz ETD4-B timesteps at several spectral
-resolutions. Each step evaluates the nonlinearity four times, and each evaluation performs four
-complex transforms on a 3/2-padded grid. Points are medians of three calibrated trials lasting
-about 0.75 seconds; error bars span the observed minimum and maximum. The speedup panel is
-normalized by the separately compiled serial CPU executable.
+This benchmark measures complete Schrödinger–Helmholtz ETD4-B timesteps at six spectral
+resolutions. Each step evaluates the nonlinearity four times, with four complex FFTs per
+evaluation on a 3/2-padded grid. Points are medians of three calibrated trials targeting
+0.75 seconds, and error bars span the observed minimum and maximum. Speedups use the
+separately compiled serial CPU executable.
 
 ![Serial CPU and OpenMP/FFTW thread scaling](benchmarks/thread_scaling.svg)
 
-These results were measured on an AMD Ryzen 9 9900X using a serial build and threaded builds with
-1, 2, 4, 8, or 12 threads. Lower timestep time is better:
+The December 2026 run used an AMD Ryzen 9 9900X. The runner assigns one hardware thread
+per physical core and leaves the assigned CPU mask available to both the OpenMP and FFTW
+pthread pools.
 
 | Resolution | CPU serial | 1 thread | 2 threads | 4 threads | 8 threads | 12 threads |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 512 | 0.0282 ms | 0.0285 ms | 0.108 ms | 0.166 ms | 0.308 ms | 0.573 ms |
-| 1,024 | 0.0592 ms | 0.0600 ms | 0.149 ms | 0.202 ms | 0.345 ms | 0.744 ms |
-| 2,048 | 0.131 ms | 0.132 ms | 0.221 ms | 0.269 ms | 0.404 ms | 0.818 ms |
-| 4,096 | 0.388 ms | 0.391 ms | 0.459 ms | 0.501 ms | 0.630 ms | 1.055 ms |
-| 8,192 | 0.916 ms | 0.926 ms | 0.962 ms | 1.017 ms | 1.185 ms | 1.608 ms |
-| 16,384 | 2.682 ms | 2.704 ms | 1.988 ms | 2.106 ms | 2.259 ms | 2.701 ms |
+| 512 | 0.02569 ms | 0.02574 ms | 0.1176 ms | 0.1151 ms | 0.1673 ms | 0.4197 ms |
+| 1,024 | 0.05305 ms | 0.05307 ms | 0.139 ms | 0.1356 ms | 0.1896 ms | 0.5355 ms |
+| 2,048 | 0.1156 ms | 0.1164 ms | 0.1962 ms | 0.1788 ms | 0.2425 ms | 0.5853 ms |
+| 4,096 | 0.3492 ms | 0.3542 ms | 0.3226 ms | 0.3006 ms | 0.3699 ms | 0.9086 ms |
+| 8,192 | 0.8031 ms | 0.7966 ms | 0.6419 ms | 0.5139 ms | 0.6301 ms | 0.9005 ms |
+| 16,384 | 2.056 ms | 2.055 ms | 1.332 ms | 1.03 ms | 1.233 ms | 1.568 ms |
 
-One thread is fastest through 8,192 points. At the maximum supported resolution, two threads are
-best and provide a 1.35x speedup over the serial build; adding further threads reduces performance.
-The transforms are too small to amortize additional thread-management and synchronization costs.
-These results are specific to this machine and FFTW build.
+One thread had the lowest median among the threaded runs through 2,048 points. Four threads
+had the lowest median from 4,096 through 16,384 points. At 16,384 points, four threads took
+1.030 ms per step versus 2.056 ms for serial, a 2.00× speedup. At 4,096 points the 12-thread
+trials ranged from 0.738 to 1.546 ms per step.
 
-The timed interval starts after FFTW initialization and planning, allocation, coefficient and
-state construction, and three warm-up steps. Diagnostics and file output are excluded, so the
-figure measures sustained timestep throughput rather than process startup. Raw trials, system
-metadata, and reproduction scripts are in [`benchmarks/`](benchmarks/).
+Timing starts after FFTW initialization and planning, allocation, coefficient and state
+construction, and three warm-up steps. Diagnostics and file output are excluded. Peak
+sampled background CPU use was about 23% of one logical CPU. Raw trials, machine metadata,
+and reproduction commands are in [benchmarks/](benchmarks/).
 
 ## Quick start
 
@@ -445,10 +446,9 @@ spectrum, and time diagnostics, plus a command-line movie renderer. See
 ## Parallel execution
 
 The solver is intentionally CPU-only and `gridPoints` is limited to 16384. Explicit positive
-`threadCount` values are accepted; zero automatically selects at most two threads. The benchmark
-above shows that one thread is the best default for ordinary resolutions and two threads can help
-at the resolution limit. Larger thread counts are available for other machines but are slower on
-the benchmark system.
+`threadCount` values are accepted. Zero automatically selects at most two threads. On the
+benchmark machine, the lowest measured median used one thread through 2,048 points and four
+threads from 4,096 through 16,384 points.
 
 For parameter scans or ensemble statistics, run independent simulations in
 parallel with distinct `dataDirectory` and `outputDirectory` values. This

@@ -77,7 +77,12 @@ def main() -> None:
     args.output_prefix.parent.mkdir(parents=True, exist_ok=True)
     for extension in ("svg", "png"):
         path = args.output_prefix.with_suffix(f".{extension}")
-        figure.savefig(path, dpi=180, bbox_inches="tight")
+        if extension == "svg":
+            with plt.rc_context({"svg.hashsalt": "sh1d-benchmarks"}):
+                figure.savefig(path, bbox_inches="tight", metadata={"Date": None})
+            path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
+        else:
+            figure.savefig(path, dpi=180, bbox_inches="tight")
         print(f"wrote {path}")
 
 

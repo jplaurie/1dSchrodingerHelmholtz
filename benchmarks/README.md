@@ -7,7 +7,10 @@ performs four nonlinear evaluations, and each evaluation contains four complex F
 Construction, FFT planning, allocation, coefficient creation, state initialization, and warm-up
 happen before the timed interval. Diagnostics and file output are excluded. The serial reference
 is compiled without OpenMP or threaded FFTW; the other configurations use the production
-OpenMP/threaded-FFTW build with the requested thread count.
+OpenMP/threaded-FFTW build with the requested thread count. On Linux the runner uses
+`taskset` when available to assign one logical CPU per physical core before using SMT
+siblings. OpenMP binding is disabled inside the process so FFTW's pthread workers inherit
+the full assigned mask and share it with the OpenMP workers.
 
 ```bash
 cmake -S . -B build/benchmarks -DCMAKE_BUILD_TYPE=Release
@@ -17,6 +20,6 @@ python3 benchmarks/run_benchmarks.py --overwrite
 python3 benchmarks/plot_benchmarks.py
 ```
 
-Raw trials are in `results.csv`, with machine/build metadata and exact timing exclusions in
-`system.json`. The runner uses the Python standard library; plot generation also requires
+Raw trials are in `results.csv`. The checked-in `system.json` records the machine,
+build, assigned CPU masks, timing exclusions, and sampled background activity. The runner uses the Python standard library; plot generation also requires
 Matplotlib.
