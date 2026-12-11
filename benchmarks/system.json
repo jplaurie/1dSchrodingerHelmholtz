@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-11T09:43:34.312566+00:00",
+  "generated_utc": "2026-12-11T11:52:40.264600+00:00",
   "hostname": "omarchy",
   "platform": "Linux-7.3.6-17-omarchy-x86_64-with-glibc2.44",
   "cpu_model": "AMD Ryzen 9 9900X 12-Core Processor",
@@ -54,7 +54,7 @@
   },
   "compiler": "c++ (GCC) 16.2.1 20260810",
   "fftw": "3.3.11",
-  "git_commit": "0818e6686c5efe235ad232f3eaa5fa58b2a7c2b4",
+  "git_commit": "bbcd5b5ca6ff88b8419cd9920483fd90754e5e93",
   "git_dirty": true,
   "resolutions": [
     512,
@@ -82,10 +82,23 @@
     "diagnostics",
     "file output"
   ],
+  "executables": {
+    "cpu": {
+      "path": "/tmp/fftw-measure-default/build-sh/sh1d_benchmark_cpu",
+      "sha256": "ace151aaace98760df9d70722750c3e7e48bd255f6edddefd23eedd26be518bd"
+    },
+    "serial": {
+      "path": "/tmp/fftw-measure-default/build-sh/sh1d_benchmark_cpu_serial",
+      "sha256": "47d57a146df2bc1be2120ac2e4a867223226937ec7a5dac85da57abcf6501f32"
+    }
+  },
+  "completed_utc": "2026-12-11T11:54:14.584202+00:00",
+  "fftw_thread_library": "fftw3_omp",
+  "fftw_planning": "estimate",
+  "openmp_wait_policy": "runtime default",
   "host_activity": {
     "sampling_interval_seconds": 2,
     "sample_count": 47,
-    "other_gpu_compute_processes_observed": [],
-    "peak_sampled_external_cpu_core_equivalents": 0.232
+    "peak_sampled_external_cpu_core_equivalents": 0.13
   }
 }

@@ -270,28 +270,26 @@ separately compiled serial CPU executable.
 
 ![Serial CPU and OpenMP/FFTW thread scaling](benchmarks/thread_scaling.svg)
 
-The December 2026 run used an AMD Ryzen 9 9900X. The runner assigns one hardware thread
-per physical core and leaves the assigned CPU mask available to both the OpenMP and FFTW
-pthread pools.
+The sweep used a Release build on an AMD Ryzen 9 9900X. The threaded executable links
+FFTW's OpenMP library (`fftw3_omp`). The runner assigns one hardware thread per physical
+core. FFTW planning uses `estimate` for this benchmark.
 
 | Resolution | CPU serial | 1 thread | 2 threads | 4 threads | 8 threads | 12 threads |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 512 | 0.02569 ms | 0.02574 ms | 0.1176 ms | 0.1151 ms | 0.1673 ms | 0.4197 ms |
-| 1,024 | 0.05305 ms | 0.05307 ms | 0.139 ms | 0.1356 ms | 0.1896 ms | 0.5355 ms |
-| 2,048 | 0.1156 ms | 0.1164 ms | 0.1962 ms | 0.1788 ms | 0.2425 ms | 0.5853 ms |
-| 4,096 | 0.3492 ms | 0.3542 ms | 0.3226 ms | 0.3006 ms | 0.3699 ms | 0.9086 ms |
-| 8,192 | 0.8031 ms | 0.7966 ms | 0.6419 ms | 0.5139 ms | 0.6301 ms | 0.9005 ms |
-| 16,384 | 2.056 ms | 2.055 ms | 1.332 ms | 1.03 ms | 1.233 ms | 1.568 ms |
+| 512 | 0.02549 ms | 0.02557 ms | 0.0431 ms | 0.04212 ms | 0.08334 ms | 0.1188 ms |
+| 1,024 | 0.05341 ms | 0.05292 ms | 0.06747 ms | 0.06414 ms | 0.1164 ms | 0.1702 ms |
+| 2,048 | 0.118 ms | 0.117 ms | 0.1157 ms | 0.1018 ms | 0.1641 ms | 0.2001 ms |
+| 4,096 | 0.3523 ms | 0.3527 ms | 0.2589 ms | 0.2076 ms | 0.3065 ms | 0.3987 ms |
+| 8,192 | 0.8101 ms | 0.808 ms | 0.5478 ms | 0.4197 ms | 0.5989 ms | 0.7208 ms |
+| 16,384 | 2.056 ms | 2.06 ms | 1.287 ms | 0.917 ms | 1.145 ms | 1.261 ms |
 
-One thread had the lowest median among the threaded runs through 2,048 points. Four threads
-had the lowest median from 4,096 through 16,384 points. At 16,384 points, four threads took
-1.030 ms per step versus 2.056 ms for serial, a 2.00× speedup. At 4,096 points the 12-thread
-trials ranged from 0.738 to 1.546 ms per step.
+At 512 points, the lowest OpenMP median was 0.02557 ms with 1
+thread. At 16,384 points, 4 threads gave the lowest median at
+0.917 ms per step, a 2.24× speedup over serial.
 
 Timing starts after FFTW initialization and planning, allocation, coefficient and state
-construction, and three warm-up steps. Diagnostics and file output are excluded. Peak
-sampled background CPU use was about 23% of one logical CPU. Raw trials, machine metadata,
-and reproduction commands are in [benchmarks/](benchmarks/).
+construction, and three warm-up steps. Diagnostics and file output are excluded. Raw trials,
+machine metadata, and reproduction commands are in [benchmarks/](benchmarks/).
 
 ## Quick start
 
@@ -350,7 +348,7 @@ Unknown keys, invalid values, and extra fields stop the run.
 | `writeModeDiagnostics` | Write every complex Fourier mode to `modes.csv` |
 | `fieldOutputFormat` | Physical snapshots: `text` (default), `hdf5`, or `both` |
 | `hdf5CompressionLevel` | Deflate level from 0 (off) through 9 |
-| `fftwPlanning` | FFTW planner: `estimate` (default), `measure`, or `patient` |
+| `fftwPlanning` | FFTW planner (`measure` by default, with `estimate` and `patient` also available) |
 | `fftwWisdomFile` | Optional FFTW wisdom file to import and update |
 | `overwriteOutput` | Replace managed output from an existing non-restart run |
 | `dataDirectory`, `outputDirectory` | State and diagnostic locations |
@@ -388,6 +386,7 @@ FFTs, so sampling every step can add noticeable overhead; sampling every
 faster FFT implementations. Setting `fftwWisdomFile` persists those plans;
 subsequent invocations import the file before creating any transforms and
 update it after a successful run.
+Use the same wisdom file and backend configuration to reuse the FFT plans across restarts.
 
 ## Output and restart
 
@@ -446,9 +445,7 @@ spectrum, and time diagnostics, plus a command-line movie renderer. See
 ## Parallel execution
 
 The solver is intentionally CPU-only and `gridPoints` is limited to 16384. Explicit positive
-`threadCount` values are accepted. Zero automatically selects at most two threads. On the
-benchmark machine, the lowest measured median used one thread through 2,048 points and four
-threads from 4,096 through 16,384 points.
+`threadCount` values are accepted. Zero automatically selects at most two threads. See the [thread-scaling benchmark](#performance-benchmark) for measured timings by grid size.
 
 For parameter scans or ensemble statistics, run independent simulations in
 parallel with distinct `dataDirectory` and `outputDirectory` values. This

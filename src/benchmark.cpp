@@ -29,6 +29,8 @@ int main(int argc, char **argv) {
                 "usage: benchmark <resolution> <measured-steps> [warmup-steps] [threads]");
 
         Parameters parameters;
+        // Preserve the published benchmark planning mode.
+        parameters.fftwPlanning = FftwPlanning::estimate;
         parameters.gridPoints = parseInteger<std::size_t>(argv[1], "resolution");
         const std::uint64_t measuredSteps =
             parseInteger<std::uint64_t>(argv[2], "measured step count");

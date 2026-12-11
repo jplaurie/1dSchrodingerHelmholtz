@@ -31,6 +31,7 @@ def write_parameters(
     helmholtz_parameter: float = 1.0,
     output_interval: int = 10,
 ) -> None:
+    # Keep FFT plans fixed across invocations that compare exact trajectories.
     path.write_text(
         f"""gridPoints 32
 domainLength {2.0 * math.pi:.17g}
@@ -58,6 +59,7 @@ targetWaveActionInjectionRate 0
 randomSeed 1234
 writeModeDiagnostics true
 threadCount 1
+fftwPlanning estimate
 overwriteOutput false
 initialConditionFile {initial}
 dataDirectory {data}

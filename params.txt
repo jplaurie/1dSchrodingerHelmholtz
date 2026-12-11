@@ -97,7 +97,7 @@ hdf5CompressionLevel 0
 # FFTW planning modes are estimate, measure, and patient. The latter two take
 # longer at startup but can improve repeated-transform performance. An optional
 # wisdom file persists the selected plans between runs.
-fftwPlanning estimate
+fftwPlanning measure
 # fftwWisdomFile sh1d.fftw-wisdom
 
 # A restart_state.txt in dataDirectory always resumes that run. For a fresh

@@ -9,7 +9,7 @@
 #endif
 
 namespace {
-unsigned planningFlags = FFTW_ESTIMATE;
+unsigned planningFlags = FFTW_MEASURE;
 std::filesystem::path wisdomPath;
 
 #ifdef SH1D_HAVE_FFTW_THREADS
