@@ -11,11 +11,6 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import NullLocator
 
 
-COLORS = {"serial": "#577590", 1: "#277da1", 2: "#4d908e", 4: "#90be6d",
-          8: "#f8961e", 12: "#d1495b"}
-MARKERS = {"serial": "D", 1: "o", 2: "s", 4: "^", 8: "v", 12: "P"}
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=Path("benchmarks/results.csv"))
@@ -38,6 +33,10 @@ def main() -> None:
     labels = {"serial": "CPU serial (no OpenMP)"}
     labels.update({threads: f"OpenMP/FFTW ({threads} thread{'s' if threads != 1 else ''})"
                    for threads in metadata["thread_counts"]})
+    palette = plt.get_cmap("viridis")
+    colors = {"serial": "#577590"}
+    colors.update({threads: palette(index / len(order))
+                   for index, threads in enumerate(metadata["thread_counts"], start=1)})
     figure, (timing, speedup) = plt.subplots(1, 2, figsize=(10.8, 4.3))
     medians: dict[object, dict[int, float]] = {}
     for key in order:
@@ -49,7 +48,7 @@ def main() -> None:
         lower = [value - min(samples[key][n]) for n, value in zip(resolutions, values)]
         upper = [max(samples[key][n]) - value for n, value in zip(resolutions, values)]
         timing.errorbar(resolutions, values, yerr=[lower, upper], label=labels[key],
-                        color=COLORS[key], marker=MARKERS[key], linewidth=2, capsize=3)
+                        color=colors[key], marker=("D" if key == "serial" else "o"), linewidth=2, capsize=3)
     timing.set(xscale="log", yscale="log", xlabel="Spectral resolution, N",
                ylabel="Time per ETD4 step (s)", title="Complete timestep time")
     timing.grid(True, which="both", alpha=.25)
@@ -61,7 +60,7 @@ def main() -> None:
             continue
         resolutions = sorted(set(baseline) & set(medians[key]))
         speedup.plot(resolutions, [baseline[n] / medians[key][n] for n in resolutions],
-                     label=labels[key], color=COLORS[key], marker=MARKERS[key], linewidth=2)
+                     label=labels[key], color=colors[key], marker=("D" if key == "serial" else "o"), linewidth=2)
     speedup.axhline(1, color=".45", linewidth=1, linestyle="--")
     speedup.set(xscale="log", yscale="log", xlabel="Spectral resolution, N",
                 ylabel="Speedup over serial CPU", title="Thread-count speedup")

@@ -142,7 +142,10 @@ def main() -> int:
     parser.add_argument("--metadata", type=Path, default=Path("benchmarks/system.json"))
     parser.add_argument("--resolutions", nargs="+", type=int,
                         default=[512, 1024, 2048, 4096, 8192, 16384])
-    parser.add_argument("--threads", nargs="+", type=int, default=[1, 2, 4, 8, 12])
+    cores = cpu_topology()
+    available = sum(map(len, cores)) or (os.cpu_count() or 1)
+    parser.add_argument("--threads", nargs="+", type=int,
+                        default=[n for n in (1, 2, 4, 6, 8, 12, 24) if n <= available])
     parser.add_argument("--trials", type=int, default=3)
     parser.add_argument("--target-seconds", type=float, default=.75)
     parser.add_argument("--warmup-steps", type=int, default=3)

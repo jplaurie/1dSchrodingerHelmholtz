@@ -17,10 +17,13 @@ siblings. The process CPU mask applies to both the solver’s OpenMP loops and t
 cmake -S . -B build/benchmarks -DCMAKE_BUILD_TYPE=Release
 cmake --build build/benchmarks --parallel \
   --target sh1d_benchmark_cpu_serial sh1d_benchmark_cpu
-python3 benchmarks/run_benchmarks.py --overwrite
+python3 benchmarks/run_benchmarks.py --threads 1 2 4 6 8 12 24 --overwrite
 python3 benchmarks/plot_benchmarks.py
 ```
 
 Raw trials are in `results.csv`. The checked-in `system.json` records the machine,
 build, assigned CPU masks, timing exclusions, and sampled background activity. The runner uses the Python standard library; plot generation also requires
 Matplotlib.
+
+The 6-thread and 24-thread series were added using the same executable as the original
+sweep. See `thread_sweep_extension` in `system.json` for their run metadata.

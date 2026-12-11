@@ -271,21 +271,17 @@ separately compiled serial CPU executable.
 ![Serial CPU and OpenMP/FFTW thread scaling](benchmarks/thread_scaling.svg)
 
 The sweep used a Release build on an AMD Ryzen 9 9900X. The threaded executable links
-FFTW's OpenMP library (`fftw3_omp`). The runner assigns one hardware thread per physical
-core. FFTW planning uses `estimate` for this benchmark.
+FFTW's OpenMP library (`fftw3_omp`). Up to 12 threads use distinct physical cores. The 24-thread runs use both SMT hardware
+threads per core. FFTW planning uses `estimate` for this benchmark.
 
-| Resolution | CPU serial | 1 thread | 2 threads | 4 threads | 8 threads | 12 threads |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 512 | 0.02549 ms | 0.02557 ms | 0.0431 ms | 0.04212 ms | 0.08334 ms | 0.1188 ms |
-| 1,024 | 0.05341 ms | 0.05292 ms | 0.06747 ms | 0.06414 ms | 0.1164 ms | 0.1702 ms |
-| 2,048 | 0.118 ms | 0.117 ms | 0.1157 ms | 0.1018 ms | 0.1641 ms | 0.2001 ms |
-| 4,096 | 0.3523 ms | 0.3527 ms | 0.2589 ms | 0.2076 ms | 0.3065 ms | 0.3987 ms |
-| 8,192 | 0.8101 ms | 0.808 ms | 0.5478 ms | 0.4197 ms | 0.5989 ms | 0.7208 ms |
-| 16,384 | 2.056 ms | 2.06 ms | 1.287 ms | 0.917 ms | 1.145 ms | 1.261 ms |
-
-At 512 points, the lowest OpenMP median was 0.02557 ms with 1
-thread. At 16,384 points, 4 threads gave the lowest median at
-0.917 ms per step, a 2.24× speedup over serial.
+| Resolution | CPU serial | 1 thread | 2 threads | 4 threads | 6 threads | 8 threads | 12 threads | 24 threads |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 512 | 0.02549 ms | 0.02557 ms | 0.0431 ms | 0.04212 ms | 0.04165 ms | 0.08334 ms | 0.1188 ms | 0.1847 ms |
+| 1,024 | 0.05341 ms | 0.05292 ms | 0.06747 ms | 0.06414 ms | 0.0582 ms | 0.1164 ms | 0.1702 ms | 0.2259 ms |
+| 2,048 | 0.118 ms | 0.117 ms | 0.1157 ms | 0.1018 ms | 0.0987 ms | 0.1641 ms | 0.2001 ms | 0.3057 ms |
+| 4,096 | 0.3523 ms | 0.3527 ms | 0.2589 ms | 0.2076 ms | 0.1967 ms | 0.3065 ms | 0.3987 ms | 0.4473 ms |
+| 8,192 | 0.8101 ms | 0.808 ms | 0.5478 ms | 0.4197 ms | 0.3916 ms | 0.5989 ms | 0.7208 ms | 0.7668 ms |
+| 16,384 | 2.056 ms | 2.06 ms | 1.287 ms | 0.917 ms | 0.836 ms | 1.145 ms | 1.261 ms | 1.412 ms |
 
 Timing starts after FFTW initialization and planning, allocation, coefficient and state
 construction, and three warm-up steps. Diagnostics and file output are excluded. Raw trials,
